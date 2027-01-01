@@ -130,7 +130,7 @@
   </div>
 </div>
 <script src="license.js?v=10.2"></script>
-<script src="bahasa-core.js?v=13.12"></script>
+<script src="bahasa-core.js?v=13.13"></script>
 <script src="update.js?v=1"></script>
 <script src="riwayat-lipat.js?v=1"></script>
 <script src="bayar-lisensi.js?v=4"></script>
@@ -344,53 +344,66 @@ function bangunIsiPengingatGantiPaket(lis, tierTujuan, periodeTujuan, kode){
   var curRank = tierRankPerpanjang(curTier);
   var nextRank = tierRankPerpanjang(nextTier);
   var nextNama = namaTierPendekPerpanjang(nextTier);
-  var ringkas = 'Paket sekarang: ' + labelPaketRingkasPerpanjang(curTier) + ' -> Paket tujuan: ' + labelPaketRingkasPerpanjang(nextTier);
+  var _fmtRem = function(k, fb, vars){
+    var s = TT(k, fb);
+    if(vars){
+      Object.keys(vars).forEach(function(vk){
+        s = s.replace(new RegExp('\\{' + vk + '\\}', 'g'), String(vars[vk]));
+      });
+    }
+    return s;
+  };
+  var ringkas = _fmtRem('prp_rem_ringkas', 'Paket sekarang: {cur} -> Paket tujuan: {next}', {
+    cur: labelPaketRingkasPerpanjang(curTier),
+    next: labelPaketRingkasPerpanjang(nextTier)
+  });
 
   var tetapJalan = [];
   var jadiGratis = [];
   var akanMati = [];
   var mode = 'perpanjang';
-  var judul = 'Pengingat Perpanjang Paket';
+  var judul = TT('prp_rem_judul_perpanjang', 'Pengingat Perpanjang Paket');
   var pesanRingan = '';
+  var layarLbl = TT('prp_rem_layar_status_lbl', 'Layar Status Pesanan');
 
   if(nextTier === curTier){
     mode = 'perpanjang';
-    judul = 'Pengingat Perpanjang Paket';
-    pesanRingan = 'Perpanjang di tier yang sama, fitur yang aktif tetap jalan.';
+    judul = TT('prp_rem_judul_perpanjang', 'Pengingat Perpanjang Paket');
+    pesanRingan = TT('prp_rem_pesan_ringan', 'Perpanjang di tier yang sama, fitur yang aktif tetap jalan.');
     for(var s = 0; s < addonsAktif.length; s++){
       var itS = addonsAktif[s];
       tetapJalan.push(itS.key === 'layar_status'
-        ? (itS.label + ' masih aktif ' + itS.sisaHari + ' hari. Layar tetap jalan di semua paket.')
-        : (itS.label + ' masih aktif ' + itS.sisaHari + ' hari. Menu Digital / fitur yang dibeli tetap jalan.'));
+        ? _fmtRem('prp_rem_layar_tetap', '{label} masih aktif {days} hari. Layar tetap jalan di semua paket.', { label: itS.label, days: itS.sisaHari })
+        : _fmtRem('prp_rem_fitur_tetap', '{label} masih aktif {days} hari. Menu Digital / fitur yang dibeli tetap jalan.', { label: itS.label, days: itS.sisaHari }));
     }
   } else if(nextRank > curRank){
     mode = 'naik';
-    judul = 'Pengingat Naik Paket';
+    judul = TT('prp_rem_judul_naik', 'Pengingat Naik Paket');
     for(var u = 0; u < addonsAktif.length; u++){
       var itU = addonsAktif[u];
       if(itU.key === 'layar_status'){
-        tetapJalan.push('Layar Status Pesanan masih aktif ' + itU.sisaHari + ' hari. Layar tetap jalan di semua paket.');
+        tetapJalan.push(_fmtRem('prp_rem_layar_tetap', '{label} masih aktif {days} hari. Layar tetap jalan di semua paket.', { label: layarLbl, days: itU.sisaHari }));
       } else if((itU.key === 'grow' || itU.key === 'katalog') && nextTier === 'RM 99'){
-        jadiGratis.push(itU.label + ' kamu masih aktif ' + itU.sisaHari + ' hari. Di paket ' + nextNama + ', ' + itU.label + ' sudah termasuk gratis. Sisa masa aktif ' + itU.label + ' tidak dapat dikembalikan. Lanjut naik ke ' + nextNama + '?');
+        jadiGratis.push(_fmtRem('prp_rem_jadi_gratis', '{label} kamu masih aktif {days} hari. Di paket {plan}, {label} sudah termasuk gratis. Sisa masa aktif {label} tidak dapat dikembalikan. Lanjut naik ke {plan}?', { label: itU.label, days: itU.sisaHari, plan: nextNama }));
       } else if((itU.key === 'laporan' || itU.key === 'myinvois' || itU.key === 'efaktur') && (nextTier === 'RM 59' || nextTier === 'RM 99')){
-        jadiGratis.push(itU.label + ' kamu masih aktif ' + itU.sisaHari + ' hari. Di paket ' + nextNama + ', ' + itU.label + ' sudah termasuk gratis. Sisa masa aktif ' + itU.label + ' tidak dapat dikembalikan. Lanjut naik ke ' + nextNama + '?');
+        jadiGratis.push(_fmtRem('prp_rem_jadi_gratis', '{label} kamu masih aktif {days} hari. Di paket {plan}, {label} sudah termasuk gratis. Sisa masa aktif {label} tidak dapat dikembalikan. Lanjut naik ke {plan}?', { label: itU.label, days: itU.sisaHari, plan: nextNama }));
       } else {
-        tetapJalan.push(itU.label + ' masih aktif ' + itU.sisaHari + ' hari. Menu Digital / fitur yang dibeli tetap jalan.');
+        tetapJalan.push(_fmtRem('prp_rem_fitur_tetap', '{label} masih aktif {days} hari. Menu Digital / fitur yang dibeli tetap jalan.', { label: itU.label, days: itU.sisaHari }));
       }
     }
   } else {
     mode = 'turun';
-    judul = 'Pengingat Turun Paket';
+    judul = TT('prp_rem_judul_turun', 'Pengingat Turun Paket');
     for(var d = 0; d < addonsAktif.length; d++){
       var itD = addonsAktif[d];
       if(itD.key === 'layar_status'){
-        tetapJalan.push('Layar Status Pesanan masih aktif ' + itD.sisaHari + ' hari. Layar tetap jalan di semua paket.');
+        tetapJalan.push(_fmtRem('prp_rem_layar_tetap', '{label} masih aktif {days} hari. Layar tetap jalan di semua paket.', { label: layarLbl, days: itD.sisaHari }));
       } else if(itD.key === 'kiosk' && nextTier !== 'RM 99'){
-        akanMati.push('Kiosk kamu masih aktif ' + itD.sisaHari + ' hari. Di paket ' + nextNama + ', Kiosk tidak boleh dipakai. Kalau turun sekarang, Kiosk akan mati dan sisa hari tidak dapat dikembalikan. Lanjut turun ke ' + nextNama + '?');
+        akanMati.push(_fmtRem('prp_rem_turun_kiosk', 'Kiosk kamu masih aktif {days} hari. Di paket {plan}, Kiosk tidak boleh dipakai. Kalau turun sekarang, Kiosk akan mati dan sisa hari tidak dapat dikembalikan. Lanjut turun ke {plan}?', { days: itD.sisaHari, plan: nextNama }));
       } else if((itD.key === 'grow' || itD.key === 'katalog') && nextTier === 'RM 29'){
-        akanMati.push(itD.label + ' kamu masih aktif ' + itD.sisaHari + ' hari. Di paket ' + nextNama + ', ' + itD.label + ' tidak boleh dipakai. Kalau turun sekarang, ' + itD.label + ' akan mati dan sisa hari tidak dapat dikembalikan. Lanjut turun ke ' + nextNama + '?');
+        akanMati.push(_fmtRem('prp_rem_turun_fitur', '{label} kamu masih aktif {days} hari. Di paket {plan}, {label} tidak boleh dipakai. Kalau turun sekarang, {label} akan mati dan sisa hari tidak dapat dikembalikan. Lanjut turun ke {plan}?', { label: itD.label, days: itD.sisaHari, plan: nextNama }));
       } else {
-        tetapJalan.push(itD.label + ' masih aktif ' + itD.sisaHari + ' hari. Menu Digital / fitur yang dibeli tetap jalan.');
+        tetapJalan.push(_fmtRem('prp_rem_fitur_tetap', '{label} masih aktif {days} hari. Menu Digital / fitur yang dibeli tetap jalan.', { label: itD.label, days: itD.sisaHari }));
       }
     }
   }
@@ -412,7 +425,7 @@ function tampilkanPengingatGantiPaket(info){
   var ringkasEl = document.getElementById('modalPengingatRingkas');
   var isiEl = document.getElementById('modalPengingatIsi');
   if(!modal || !isiEl) return Promise.resolve(true);
-  if(judulEl) judulEl.textContent = info.judul || 'Konfirmasi Perubahan Paket';
+  if(judulEl) judulEl.textContent = info.judul || TT('prp_rem_judul_konfirm', 'Konfirmasi Perubahan Paket');
   if(ringkasEl) ringkasEl.textContent = info.ringkas || '';
 
   var bagian = [];

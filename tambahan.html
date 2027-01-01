@@ -78,7 +78,7 @@
       <span id="kioskTotalLabel" style="font-size:12.5px;font-weight:700;color:var(--primary)"></span>
     </div>
     <button type="button" class="plan-btn" id="btnAddonKiosk" style="width:100%;margin-top:10px" onclick="ajukanKiosk(event)">
-      <span id="btnAddonKioskLabel" data-i18n="tmb_kiosk_buy_btn">Tambah Kiosk</span>
+      <span id="btnAddonKioskLabel" data-i18n="tmb_js_kiosk_tambah_btn">Tambah Kiosk</span>
       <small id="btnAddonKioskPrice">-</small>
     </button>
   </div>
@@ -88,7 +88,7 @@
   <div style="font-weight:800;font-size:14px;color:var(--ink)" data-i18n="tmb_layar_card_title">Layar Status Pesanan</div>
   <div id="layarAddonStatusText" class="muted" style="margin-top:4px;font-size:12.5px;line-height:1.45"></div>
   <button type="button" class="plan-btn" id="btnAddonLayar" style="width:100%;margin-top:10px;display:none" onclick="ajukanLayarStatus(event)">
-    <span id="btnAddonLayarLabel" data-i18n="tmb_layar_buy_btn">Tambah Layar Status</span>
+    <span id="btnAddonLayarLabel" data-i18n="tmb_js_layar_tambah_btn">Tambah Layar Status</span>
     <small><span class="harga-display" data-rm="15" data-idr="45000">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
   </button>
 </div>
@@ -258,7 +258,7 @@
 </div>
 
 <script src="license.js?v=10.2"></script>
-<script src="bahasa-core.js?v=13.12"></script>
+<script src="bahasa-core.js?v=13.13"></script>
 <script src="update.js?v=1"></script>
 <script src="riwayat-lipat.js?v=1"></script>
 <script src="bayar-lisensi.js?v=4"></script>
@@ -334,25 +334,25 @@ function renderKartuAddonKiosk(){
   card.style.display = 'block';
   if(TIER_AKTIF !== 'RM 99'){
     buyWrap.style.display = 'none';
-    statusEl.textContent = 'Kiosk hanya untuk paket Pro. Upgrade ke Pro untuk beli Kiosk.';
+    statusEl.textContent = TT('tmb_js_kiosk_pro_only', 'Kiosk hanya untuk paket Pro. Upgrade ke Pro untuk beli Kiosk.');
     return;
   }
   var kuota = Math.max(0, Math.min(KIOSK_MAX_KUOTA, Number(KIOSK_KUOTA_AKTIF_LOKAL) || 0));
   if(kuota >= KIOSK_MAX_KUOTA){
     buyWrap.style.display = 'none';
     if(btn) btn.disabled = true;
-    statusEl.textContent = 'Kuota Kiosk kamu: ' + kuota + ' / ' + KIOSK_MAX_KUOTA + '. Sudah maksimal.';
+    statusEl.textContent = TT('tmb_js_kiosk_kuota_lbl', 'Kuota Kiosk kamu:') + ' ' + kuota + ' / ' + KIOSK_MAX_KUOTA + '. ' + TT('tmb_js_kiosk_max', 'Sudah maksimal.');
     return;
   }
   var sisa = KIOSK_MAX_KUOTA - kuota;
   buyWrap.style.display = 'block';
   if(btn) btn.disabled = false;
   if(kuota <= 0){
-    statusEl.textContent = 'Tambah Kiosk - ' + formatHargaKioskPerSlot();
-    if(btnLbl) btnLbl.textContent = 'Tambah Kiosk';
+    statusEl.textContent = TT('tmb_js_kiosk_tambah_btn', 'Tambah Kiosk') + ' - ' + formatHargaKioskPerSlot();
+    if(btnLbl) btnLbl.textContent = TT('tmb_js_kiosk_tambah_btn', 'Tambah Kiosk');
   } else {
-    statusEl.textContent = 'Kuota Kiosk kamu: ' + kuota + ' / ' + KIOSK_MAX_KUOTA + '. Tambah kuota (' + formatHargaKioskPerSlot() + ').';
-    if(btnLbl) btnLbl.textContent = 'Tambah Kuota Kiosk';
+    statusEl.textContent = TT('tmb_js_kiosk_kuota_lbl', 'Kuota Kiosk kamu:') + ' ' + kuota + ' / ' + KIOSK_MAX_KUOTA + '. ' + TT('tmb_js_kiosk_tambah_slot', 'Tambah kuota') + ' (' + formatHargaKioskPerSlot() + ').';
+    if(btnLbl) btnLbl.textContent = TT('tmb_js_kiosk_tambah_kuota_btn', 'Tambah Kuota Kiosk');
   }
   if(sel){
     var prevVal = parseInt(sel.value, 10) || 1;
@@ -360,7 +360,7 @@ function renderKartuAddonKiosk(){
     for(var i = 1; i <= sisa; i++){
       var opt = document.createElement('option');
       opt.value = String(i);
-      opt.textContent = i + ' kiosk';
+      opt.textContent = i + ' ' + TT('tmb_js_kiosk_slot_unit', 'kiosk');
       sel.appendChild(opt);
     }
     sel.value = String(Math.min(Math.max(1, prevVal), sisa));
@@ -384,13 +384,13 @@ function renderKartuAddonLayar(){
   if(LAYAR_AKTIF_LOKAL){
     btn.style.display = 'none';
     btn.disabled = true;
-    statusEl.textContent = 'Layar Status Pesanan sudah aktif untuk kedai ini.';
+    statusEl.textContent = TT('tmb_js_layar_sudah_aktif', 'Layar Status Pesanan sudah aktif untuk kedai ini.');
     return;
   }
   btn.style.display = 'flex';
   btn.disabled = false;
-  if(btnLbl) btnLbl.textContent = 'Tambah Layar Status';
-  statusEl.textContent = 'Tampilkan nomor antrian pesanan di layar TV / monitor (opsional, berbayar untuk semua paket).';
+  if(btnLbl) btnLbl.textContent = TT('tmb_js_layar_tambah_btn', 'Tambah Layar Status');
+  statusEl.textContent = TT('tmb_js_layar_desc', 'Tampilkan nomor antrian pesanan di layar TV / monitor (opsional, berbayar untuk semua paket).');
   if(typeof updateSemuaHargaTampilan === 'function') updateSemuaHargaTampilan();
 }
 
@@ -1171,19 +1171,19 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg, 
 
 async function ajukanKiosk(event){
   if(TIER_AKTIF !== 'RM 99'){
-    setMsg('Kiosk hanya untuk paket Pro. Upgrade ke Pro untuk beli Kiosk.', true);
+    setMsg(TT('tmb_js_kiosk_pro_only', 'Kiosk hanya untuk paket Pro. Upgrade ke Pro untuk beli Kiosk.'), true);
     return;
   }
   var kuota = Math.max(0, Number(KIOSK_KUOTA_AKTIF_LOKAL) || 0);
   if(kuota >= KIOSK_MAX_KUOTA){
-    setMsg('Kuota Kiosk kamu: ' + KIOSK_MAX_KUOTA + ' / ' + KIOSK_MAX_KUOTA + '. Sudah maksimal.', true);
+    setMsg(TT('tmb_js_kiosk_kuota_lbl', 'Kuota Kiosk kamu:') + ' ' + KIOSK_MAX_KUOTA + ' / ' + KIOSK_MAX_KUOTA + '. ' + TT('tmb_js_kiosk_max', 'Sudah maksimal.'), true);
     return;
   }
   var sel = document.getElementById('kioskQtySelect');
   var qty = sel ? Math.max(1, parseInt(sel.value, 10) || 1) : 1;
   var sisa = KIOSK_MAX_KUOTA - kuota;
   if(qty > sisa){
-    setMsg('Sisa kuota Kiosk yang bisa ditambah: ' + sisa + '.', true);
+    setMsg(TT('tmb_js_kiosk_sisa', 'Sisa kuota Kiosk yang bisa ditambah:') + ' ' + sisa + '.', true);
     return;
   }
   await ajukan(event, 'kiosk', qty, 'tmb_btn_kiosk', 'RM ' + (KIOSK_HARGA_RM * qty) + ' / bulan', KIOSK_HARGA_RM * qty, KIOSK_HARGA_IDR * qty);
@@ -1195,7 +1195,7 @@ async function ajukanLayarStatus(event){
     return;
   }
   if(LAYAR_AKTIF_LOKAL){
-    setMsg('Layar Status Pesanan sudah aktif untuk kedai ini.', true);
+    setMsg(TT('tmb_js_layar_sudah_aktif', 'Layar Status Pesanan sudah aktif untuk kedai ini.'), true);
     return;
   }
   await ajukan(event, 'layar_status', 1, 'tmb_btn_layar_status', 'RM 15 / bulan', 15, 45000);
