@@ -5,7 +5,7 @@ import { d1All, d1First, d1Run, getD1RowById } from './d1.mjs';
 import { ADDON_PRICES_RM, QUOTA_ADDONS, PAID_ONLY_FEATURE_ADDONS, SETTINGS_FEATURE_ADDONS, ADDON_DURATION_DAYS, MAX_KIOSK_QUOTA, parseAddonExpiresMap, getAddonPackDelta, getAddonPriceIdr, getPerpanjangHari, getEffectiveKioskQuota, checkAddonEligibility, getPerpanjangPriceRm, getPerpanjangPriceIdr, getCabangPriceIdr, isCabangLicense, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, isLicenseSetupServer, findLicenseByKode } from './lisensi.mjs';
 import { sendTelegramPaymentNotification } from './alert.mjs';
 import { getShopTimezone, getShopNegara } from './toko.mjs';
-import { readResitDataUrlFromR2 } from './resit-r2.mjs';
+import { readResiDataUrlFromR2 } from './resi-r2.mjs';
 
 function hasOrderProof(meta) {
   if (!meta || typeof meta !== 'object') return false;
@@ -22,14 +22,14 @@ const PENERIMA_KATA_KUNCI = {
 // Panjang awalan minimal jika nama penerima di struk terpotong dengan "..." atau "…" (mis. "HAFIS MUHA...").
 const PENERIMA_MIN_PREFIX_LEN = 4;
 // Batas kesegaran tanggal struk (dihitung terhadap hari ini di zona waktu masing-masing toko).
-const RESIT_MAX_AGE_DAYS = 3;
-const RESIT_MAX_FUTURE_DAYS = 1;
+const RESI_MAX_AGE_DAYS = 3;
+const RESI_MAX_FUTURE_DAYS = 1;
 const WAJIB_MANUAL_REMINDER_MS = 6 * 60 * 60 * 1000; // 6 jam
 const WAJIB_MANUAL_REMINDER_THROTTLE_MS = 15 * 60 * 1000; // 15 menit
 const WAJIB_MANUAL_REMINDER_CHECK_KEY = 'wajib_manual_reminder_last_check';
 const MAX_AI_UPLOAD_ATTEMPTS = 3;
-const AI_LIMIT_REACHED_REASON = 'Sudah 3x cuba AI, foto masih gagal dibaca, diteruskan ke manual supaya tidak bakar Neurons, admin sila cek manual';
-const AI_LIMIT_REACHED_BOS_MSG = 'Sudah 3x cuba AI, foto diteruskan ke admin untuk cek manual, sila tunggu. Kamu masih boleh upload foto yang lebih jelas.';
+const AI_LIMIT_REACHED_REASON = 'Sudah 3x coba AI, foto masih gagal dibaca, diteruskan ke manual supaya tidak bakar Neurons, admin silakan cek manual';
+const AI_LIMIT_REACHED_BOS_MSG = 'Sudah 3x coba AI, foto diteruskan ke admin untuk cek manual, silakan tunggu. Kamu masih bisa upload foto yang lebih jelas.';
 const AI_QUEUE_BATCH_SIZE = 10;
 const AI_QUEUE_MAX_WAIT_MS = 10 * 60 * 1000;
 const AI_QUEUE_STALE_ACTIVE_MS = 90 * 1000;
@@ -308,10 +308,10 @@ function validateProofImageDataUrl(raw) {
   return { ok: true, value: s };
 }
 
-const MODEL_BACA_RESIT = '@cf/qwen/qwen3.8-27b';
-const BACA_RESIT_TIMEOUT_MS = 25000;
-const PROMPT_BACA_RESIT_ID = [
-  'Baca screenshot resit transfer ini dengan teliti.',
+const MODEL_BACA_RESI = '@cf/qwen/qwen3.8-27b';
+const BACA_RESI_TIMEOUT_MS = 25000;
+const PROMPT_BACA_RESI_ID = [
+  'Baca screenshot resi transfer ini dengan teliti.',
   'Jawab HANYA dengan satu objek JSON valid tanpa teks lain, tanpa penjelasan, tanpa markdown.',
   'Format wajib:',
   '{"nominal": angka atau null, "mata_uang": "RM"/"Rp"/null, "tanggal": "YYYY-MM-DD" atau null, "penerima": teks atau null, "nomor_rujukan": teks atau null, "pengirim": teks atau null, "status_transaksi": "berjaya"/"gagal"/"pending"/null, "yakin": true/false}',
@@ -320,7 +320,7 @@ const PROMPT_BACA_RESIT_ID = [
   '- Nominal harus berupa angka saja tanpa pemisah ribuan dan tanpa simbol mata uang.',
   '- Mata uang hanya boleh "RM", "Rp", atau null.',
   '- Tanggal dalam format YYYY-MM-DD atau null.',
-  '- status_transaksi: "berjaya" jika di resit tertulis berjaya/successful/success/berhasil/sukses/completed; "gagal" jika gagal/failed/declined; "pending" jika pending/menunggu/diproses; selain itu null.',
+  '- status_transaksi: "berjaya" jika di resi tertulis berjaya/successful/success/berhasil/sukses/completed; "gagal" jika gagal/failed/declined; "pending" jika pending/menunggu/diproses; selain itu null.',
 ].join('\n');
 
 function stripJsonCodeFence(rawText) {
@@ -330,7 +330,7 @@ function stripJsonCodeFence(rawText) {
   return s;
 }
 
-async function bacaResit(env, dataUrlGambar) {
+async function bacaResi(env, dataUrlGambar) {
   const imgCheck = validateProofImageDataUrl(dataUrlGambar);
   if (!imgCheck.ok) {
     return { ok: false, alasan: imgCheck.error };
@@ -341,13 +341,13 @@ async function bacaResit(env, dataUrlGambar) {
   let timeoutId = null;
   let aiRes = null;
   try {
-    const aiPromise = env.AI.run(MODEL_BACA_RESIT, {
+    const aiPromise = env.AI.run(MODEL_BACA_RESI, {
       messages: [
-        { role: 'system', content: PROMPT_BACA_RESIT_ID },
+        { role: 'system', content: PROMPT_BACA_RESI_ID },
         {
           role: 'user',
           content: [
-            { type: 'text', text: 'Baca screenshot resit transfer ini dan jawab HANYA JSON sesuai format.' },
+            { type: 'text', text: 'Baca screenshot resi transfer ini dan jawab HANYA JSON sesuai format.' },
             { type: 'image_url', image_url: { url: imgCheck.value } },
           ],
         },
@@ -357,7 +357,7 @@ async function bacaResit(env, dataUrlGambar) {
       max_tokens: 1000,
     });
     const timeoutPromise = new Promise((_, reject) => {
-      timeoutId = setTimeout(() => reject(new Error('timeout')), BACA_RESIT_TIMEOUT_MS);
+      timeoutId = setTimeout(() => reject(new Error('timeout')), BACA_RESI_TIMEOUT_MS);
     });
     aiRes = await Promise.race([aiPromise, timeoutPromise]);
   } catch (err) {
@@ -466,7 +466,7 @@ function enrichPaymentRow(reqRow, type, meta, namaWarungFallback = '', negaraOpt
     ai_pesan_bos: ((Number(m.upload_ai_count) || 0) >= MAX_AI_UPLOAD_ATTEMPTS && (m.ai_antri_status === 'manual_batas_ai' || (m.wajib_manual === true && m.ai_status !== 'lulus_otomatis')))
       ? AI_LIMIT_REACHED_BOS_MSG
       : ((m.ai_antri_status === 'menunggu_giliran' || m.ai_antri_status === 'diproses')
-          ? 'Sedang diproses, sila tunggu'
+          ? 'Sedang diproses, silakan tunggu'
           : ''),
     bukti_riwayat: Array.isArray(m.bukti_riwayat) ? m.bukti_riwayat : [],
     status,
@@ -482,7 +482,7 @@ function enrichPaymentRow(reqRow, type, meta, namaWarungFallback = '', negaraOpt
     tier_pilihan: m.tier_pilihan || '',
     ai_status: m.ai_status || '',
     ai_alasan: m.ai_alasan || '',
-    ai_resit: (m.ai_resit && typeof m.ai_resit === 'object') ? m.ai_resit : null,
+    ai_resi: (m.ai_resi && typeof m.ai_resi === 'object') ? m.ai_resi : null,
     ai_dibaca_pada: m.ai_dibaca_pada || '',
     wajib_manual: Boolean(m.wajib_manual),
     wajib_manual_alasan: m.wajib_manual_alasan || '',
@@ -494,7 +494,7 @@ function enrichPaymentRow(reqRow, type, meta, namaWarungFallback = '', negaraOpt
     wajib_manual_alasan_sebelumnya: m.wajib_manual_alasan_sebelumnya || '',
     wajib_manual_duplikat_sebelumnya: m.wajib_manual_duplikat_sebelumnya || '',
     pengingat_manual_dikirim_pada: m.pengingat_manual_dikirim_pada || '',
-    nomor_rujukan: m.nomor_rujukan || (m.ai_resit && m.ai_resit.nomor_rujukan) || '',
+    nomor_rujukan: m.nomor_rujukan || (m.ai_resi && m.ai_resi.nomor_rujukan) || '',
     diputuskan_oleh: m.diputuskan_oleh || m.diproses_oleh || '',
     verifikasi_akhir_status: m.verifikasi_akhir_status || (m.ai_status === 'lulus_otomatis' && status === PAYMENT_STATUS.ACTIVE ? 'belum' : ''),
     verifikasi_akhir_oleh: m.verifikasi_akhir_oleh || '',
@@ -602,8 +602,8 @@ async function resolveDuplicateCandidate(env, entryType, entryId, parsedMeta) {
   };
 }
 
-function buildAutoApproveAuditAlasan(aiResit, mataUang, hargaValidasi, fallbackAlasan = '') {
-  const r = aiResit && typeof aiResit === 'object' ? aiResit : {};
+function buildAutoApproveAuditAlasan(aiResi, mataUang, hargaValidasi, fallbackAlasan = '') {
+  const r = aiResi && typeof aiResi === 'object' ? aiResi : {};
   const nom = typeof r.nominal === 'number' ? formatNominalSingkat(r.mata_uang || mataUang, r.nominal) : formatNominalSingkat(mataUang, hargaValidasi);
   const parts = ['AI lolos: nominal cocok ' + nom];
   if (r.penerima) parts.push('penerima cocok ' + String(r.penerima).trim().slice(0, 60));
@@ -625,7 +625,7 @@ async function upsertPaymentProofIndex(env, {
   bukti_hash = '',
   nomor_rujukan = '',
   nominal = null,
-  tarikh_resit = '',
+  tanggal_resi = '',
   status = PAYMENT_STATUS.WAITING_VERIFICATION,
   created_at = '',
 }) {
@@ -641,14 +641,14 @@ async function upsertPaymentProofIndex(env, {
   const numNominal = (nominal !== null && nominal !== undefined && Number.isFinite(Number(nominal)))
     ? Number(nominal)
     : null;
-  const cleanTarikh = String(tarikh_resit || '').trim().slice(0, 32);
+  const cleanTanggal = String(tanggal_resi || '').trim().slice(0, 32);
   const cleanStatus = normalizePaymentStatus(status);
   const nowIso = new Date().toISOString();
   const createdIso = created_at ? String(created_at).trim() : nowIso;
 
   await d1Run(
     env,
-    'INSERT INTO payment_proof_index (id, pesanan_id, jenis, kode_warung, nomor_pesanan, bukti_hash, nomor_rujukan_normalisasi, nominal, tarikh_resit, status, created_at, updated_at) ' +
+    'INSERT INTO payment_proof_index (id, pesanan_id, jenis, kode_warung, nomor_pesanan, bukti_hash, nomor_rujukan_normalisasi, nominal, tanggal_resi, status, created_at, updated_at) ' +
     'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
     'ON CONFLICT(jenis, pesanan_id) DO UPDATE SET ' +
     'kode_warung = CASE WHEN excluded.kode_warung != \'\' THEN excluded.kode_warung ELSE payment_proof_index.kode_warung END, ' +
@@ -656,10 +656,10 @@ async function upsertPaymentProofIndex(env, {
     'bukti_hash = CASE WHEN excluded.bukti_hash != \'\' THEN excluded.bukti_hash ELSE payment_proof_index.bukti_hash END, ' +
     'nomor_rujukan_normalisasi = excluded.nomor_rujukan_normalisasi, ' +
     'nominal = COALESCE(excluded.nominal, payment_proof_index.nominal), ' +
-    'tarikh_resit = CASE WHEN excluded.tarikh_resit != \'\' THEN excluded.tarikh_resit ELSE payment_proof_index.tarikh_resit END, ' +
+    'tanggal_resi = CASE WHEN excluded.tanggal_resi != \'\' THEN excluded.tanggal_resi ELSE payment_proof_index.tanggal_resi END, ' +
     'status = excluded.status, ' +
     'updated_at = excluded.updated_at',
-    [indexId, cleanId, cleanType, cleanKode, cleanNomor, cleanHash, normRefIndex, numNominal, cleanTarikh, cleanStatus, createdIso, nowIso]
+    [indexId, cleanId, cleanType, cleanKode, cleanNomor, cleanHash, normRefIndex, numNominal, cleanTanggal, cleanStatus, createdIso, nowIso]
   );
   return true;
 }
@@ -711,16 +711,16 @@ async function backfillPaymentProofIndex(env, { dryRun = false, limit = 500, off
       if (!entryId) { skipped++; continue; }
       const hash = String(parsed.bukti_hash || '').trim().toLowerCase()
         || (parsed.bukti_bayar ? await computeProofHash(parsed.bukti_bayar) : '');
-      const rawRef = parsed.nomor_rujukan || (parsed.ai_resit && parsed.ai_resit.nomor_rujukan) || '';
+      const rawRef = parsed.nomor_rujukan || (parsed.ai_resi && parsed.ai_resi.nomor_rujukan) || '';
       const normRefIndex = normalizeNomorRujukanIndex(rawRef);
       if (!hash && !normRefIndex) { skipped++; continue; }
       const table = entryType === 'addon' ? 'addon_requests' : 'perpanjang_requests';
       const sqlRow = await getD1RowById(env, table, entryId);
       const finalStatus = normalizePaymentStatus((sqlRow && sqlRow.status) || parsed.status || PAYMENT_STATUS.WAITING_VERIFICATION);
-      const nominalVal = (parsed.ai_resit && typeof parsed.ai_resit.nominal === 'number')
-        ? parsed.ai_resit.nominal
+      const nominalVal = (parsed.ai_resi && typeof parsed.ai_resi.nominal === 'number')
+        ? parsed.ai_resi.nominal
         : (Number(parsed.jumlah_dibayar) || null);
-      const tarikhVal = (parsed.ai_resit && parsed.ai_resit.tanggal) || parsed.tanggal_bayar || '';
+      const tanggalVal = (parsed.ai_resi && parsed.ai_resi.tanggal) || parsed.tanggal_bayar || '';
       if (!dryRun) {
         await upsertPaymentProofIndex(env, {
           type: entryType,
@@ -730,7 +730,7 @@ async function backfillPaymentProofIndex(env, { dryRun = false, limit = 500, off
           bukti_hash: hash,
           nomor_rujukan: rawRef,
           nominal: nominalVal,
-          tarikh_resit: tarikhVal,
+          tanggal_resi: tanggalVal,
           status: finalStatus,
           created_at: String((sqlRow && sqlRow.created_at) || parsed.dikirim_bukti_pada || valRow.created_at || ''),
         });
@@ -1054,13 +1054,13 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
     kode_warung: resolvedKode,
     nomor_pesanan: meta.nomor_pesanan || '',
     bukti_hash: (metaPatch && metaPatch.bukti_hash) || meta.bukti_hash || '',
-    nomor_rujukan: (metaPatch && metaPatch.nomor_rujukan) || meta.nomor_rujukan || (meta.ai_resit && meta.ai_resit.nomor_rujukan) || '',
-    nominal: (metaPatch && metaPatch.ai_resit && typeof metaPatch.ai_resit.nominal === 'number') ? metaPatch.ai_resit.nominal : jumlahDibayar,
-    tarikh_resit: (metaPatch && metaPatch.ai_resit && metaPatch.ai_resit.tanggal) || meta.tanggal_bayar || '',
+    nomor_rujukan: (metaPatch && metaPatch.nomor_rujukan) || meta.nomor_rujukan || (meta.ai_resi && meta.ai_resi.nomor_rujukan) || '',
+    nominal: (metaPatch && metaPatch.ai_resi && typeof metaPatch.ai_resi.nominal === 'number') ? metaPatch.ai_resi.nominal : jumlahDibayar,
+    tanggal_resi: (metaPatch && metaPatch.ai_resi && metaPatch.ai_resi.tanggal) || meta.tanggal_bayar || '',
     status: PAYMENT_STATUS.ACTIVE,
   }).catch(() => {});
   const auditAlasan = isAuto
-    ? buildAutoApproveAuditAlasan((metaPatch && metaPatch.ai_resit) || meta.ai_resit, mataUang, hargaValidasi, (metaPatch && metaPatch.ai_alasan) || meta.ai_alasan || '')
+    ? buildAutoApproveAuditAlasan((metaPatch && metaPatch.ai_resi) || meta.ai_resi, mataUang, hargaValidasi, (metaPatch && metaPatch.ai_alasan) || meta.ai_alasan || '')
     : ((wasFlagged && flaggedAlasan)
         ? ('Admin meloloskan pesanan bertanda wajib manual: ' + flaggedAlasan + (flaggedDupId ? ' (pembanding: ' + (flaggedDupNo && flaggedDupNo !== flaggedDupId ? flaggedDupNo + ' / ' : '') + flaggedDupId + ')' : ''))
         : '');
@@ -1362,13 +1362,13 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
     kode_warung: kode,
     nomor_pesanan: meta.nomor_pesanan || '',
     bukti_hash: (metaPatch && metaPatch.bukti_hash) || meta.bukti_hash || '',
-    nomor_rujukan: (metaPatch && metaPatch.nomor_rujukan) || meta.nomor_rujukan || (meta.ai_resit && meta.ai_resit.nomor_rujukan) || '',
-    nominal: (metaPatch && metaPatch.ai_resit && typeof metaPatch.ai_resit.nominal === 'number') ? metaPatch.ai_resit.nominal : jumlahDibayar,
-    tarikh_resit: (metaPatch && metaPatch.ai_resit && metaPatch.ai_resit.tanggal) || meta.tanggal_bayar || '',
+    nomor_rujukan: (metaPatch && metaPatch.nomor_rujukan) || meta.nomor_rujukan || (meta.ai_resi && meta.ai_resi.nomor_rujukan) || '',
+    nominal: (metaPatch && metaPatch.ai_resi && typeof metaPatch.ai_resi.nominal === 'number') ? metaPatch.ai_resi.nominal : jumlahDibayar,
+    tanggal_resi: (metaPatch && metaPatch.ai_resi && metaPatch.ai_resi.tanggal) || meta.tanggal_bayar || '',
     status: PAYMENT_STATUS.ACTIVE,
   }).catch(() => {});
   const auditAlasan = isAuto
-    ? buildAutoApproveAuditAlasan((metaPatch && metaPatch.ai_resit) || meta.ai_resit, mataUang, hargaValidasi, (metaPatch && metaPatch.ai_alasan) || meta.ai_alasan || '')
+    ? buildAutoApproveAuditAlasan((metaPatch && metaPatch.ai_resi) || meta.ai_resi, mataUang, hargaValidasi, (metaPatch && metaPatch.ai_alasan) || meta.ai_alasan || '')
     : ((wasFlagged && flaggedAlasan)
         ? ('Admin meloloskan pesanan bertanda wajib manual: ' + flaggedAlasan + (flaggedDupId ? ' (pembanding: ' + (flaggedDupNo && flaggedDupNo !== flaggedDupId ? flaggedDupNo + ' / ' : '') + flaggedDupId + ')' : ''))
         : '');
@@ -1917,7 +1917,7 @@ function buildWajibManualTelegramText({ reqId, nomorPesanan, warungLabel, paket 
   return lines.join('\n');
 }
 
-async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buktiHash = '', buktiVersi = '' }) {
+async function evaluasiResiOtomatis(env, { type, reqId, dataUrlGambar = '', buktiHash = '', buktiVersi = '' }) {
   try {
     const cleanType = type === 'addon' ? 'addon' : 'perpanjang';
     const table = cleanType === 'addon' ? 'addon_requests' : 'perpanjang_requests';
@@ -1942,12 +1942,12 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
     }
 
     const imgUrl = dataUrlGambar
-      || (metaBefore.bukti_bayar_key ? await readResitDataUrlFromR2(env, metaBefore.bukti_bayar_key) : '')
+      || (metaBefore.bukti_bayar_key ? await readResiDataUrlFromR2(env, metaBefore.bukti_bayar_key) : '')
       || metaBefore.bukti_bayar
       || '';
     const resolvedHash = String(buktiHash || metaBefore.bukti_hash || metaBefore.bukti_bayar_hash || '').trim().toLowerCase() || (imgUrl ? await computeProofHash(imgUrl) : '');
     const dupHash = resolvedHash ? await findDuplicateProofHash(env, resolvedHash, cleanId) : { duplicate: false, matchReqId: '', matchNomorPesanan: '', matchKodeWarung: '' };
-    const aiOut = await bacaResit(env, imgUrl);
+    const aiOut = await bacaResi(env, imgUrl);
 
     const reqRow = await getD1RowById(env, table, cleanId);
     let meta = await getPaymentMeta(env, cleanType, cleanId);
@@ -1976,11 +1976,11 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
       { text: 'Tolak', callback_data: 'bayar:tolak:' + cbJenis + ':' + cleanId },
     ]];
 
-    const buildManualMeta = (aiResitObj, alasanStr, rujukanStr, dupObj) => ({
+    const buildManualMeta = (aiResiObj, alasanStr, rujukanStr, dupObj) => ({
       ...meta,
       status: PAYMENT_STATUS.WAITING_VERIFICATION,
       bukti_hash: resolvedHash || meta.bukti_hash || '',
-      ai_resit: aiResitObj,
+      ai_resi: aiResiObj,
       ai_status: 'perlu_keputusan_admin',
       ai_alasan: alasanStr,
       ai_dibaca_pada: nowIso,
@@ -1999,14 +1999,14 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
     if (!aiOut || !aiOut.ok || !aiOut.hasil) {
       const rawAiReason = String((aiOut && aiOut.alasan) || 'tidak_diketahui').slice(0, 120);
       const aiFailMsg = rawAiReason === 'timeout'
-        ? ('AI timeout ' + Math.round(BACA_RESIT_TIMEOUT_MS / 1000) + ' detik')
-        : ('resit tidak terbaca (AI gagal/timeout — AI gagal membaca resit: ' + rawAiReason + ')');
+        ? ('AI timeout ' + Math.round(BACA_RESI_TIMEOUT_MS / 1000) + ' detik')
+        : ('resi tidak terbaca (AI gagal/timeout — AI gagal membaca resi: ' + rawAiReason + ')');
       const failReasons = [aiFailMsg];
       if (dupHash.duplicate) {
         failReasons.push('bukti duplikat: file sama dengan pesanan ' + formatDupOrderRef(dupHash));
       }
       const alasanGagal = failReasons.join('; ');
-      const aiResitEmpty = {
+      const aiResiEmpty = {
         nominal: null,
         mata_uang: null,
         tanggal: null,
@@ -2017,7 +2017,7 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
         yakin: false,
         waktu_dibaca: nowIso,
       };
-      const savedFallback = await saveAiFallbackMetaIfPending(env, cleanType, cleanId, buildManualMeta(aiResitEmpty, alasanGagal, '', dupHash));
+      const savedFallback = await saveAiFallbackMetaIfPending(env, cleanType, cleanId, buildManualMeta(aiResiEmpty, alasanGagal, '', dupHash));
       if (!savedFallback) {
         return { ok: true, skipped: true, reason: 'already_decided' };
       }
@@ -2059,7 +2059,7 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
 
     const h = aiOut.hasil;
     const normalizedRujukan = normalizeNomorRujukan(h.nomor_rujukan);
-    const aiResitRecord = {
+    const aiResiRecord = {
       nominal: h.nominal,
       mata_uang: h.mata_uang,
       tanggal: h.tanggal,
@@ -2078,7 +2078,7 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
       status: PAYMENT_STATUS.WAITING_VERIFICATION,
       bukti_hash: resolvedHash || meta.bukti_hash || '',
       nomor_rujukan: normalizedRujukan,
-      ai_resit: aiResitRecord,
+      ai_resi: aiResiRecord,
       ai_dibaca_pada: nowIso,
     };
     const savedAiRef = await saveAiFallbackMetaIfPending(env, cleanType, cleanId, metaWithAiRef);
@@ -2096,7 +2096,7 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
       bukti_hash: resolvedHash || meta.bukti_hash || '',
       nomor_rujukan: normalizedRujukan,
       nominal: typeof h.nominal === 'number' ? h.nominal : (Number(meta.jumlah_dibayar) || null),
-      tarikh_resit: h.tanggal || meta.tanggal_bayar || '',
+      tanggal_resi: h.tanggal || meta.tanggal_bayar || '',
       status: PAYMENT_STATUS.WAITING_VERIFICATION,
     }).catch(() => {});
 
@@ -2107,7 +2107,7 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
       reasons.push('bukti duplikat: file sama dengan pesanan ' + formatDupOrderRef(dupHash));
     }
     if (h.nominal === null) {
-      reasons.push('resit tidak terbaca: nominal tidak terbaca');
+      reasons.push('resi tidak terbaca: nominal tidak terbaca');
     } else if (!hargaValidasi || h.nominal !== hargaValidasi) {
       reasons.push('nominal tidak cocok: dibayar ' + formatNominalSingkat(h.mata_uang || expectedCurrency, h.nominal) + ', tagihan ' + formatNominalSingkat(expectedCurrency, hargaValidasi));
     }
@@ -2123,14 +2123,14 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
     const shopTz = kode ? await getShopTimezone(env, kode) : DEFAULT_SHOP_TIMEZONE;
     const todayShop = formatYmdInTz(new Date(), shopTz);
     const tanggalDiff = isValidCalendarYmd(h.tanggal) ? computeDaysDiffYmd(h.tanggal, todayShop) : null;
-    if (tanggalDiff === null || tanggalDiff < -RESIT_MAX_AGE_DAYS || tanggalDiff > RESIT_MAX_FUTURE_DAYS) {
-      reasons.push('tanggal resit lama (tanggal resit tidak segar: ' + (h.tanggal || '-') + ')');
+    if (tanggalDiff === null || tanggalDiff < -RESI_MAX_AGE_DAYS || tanggalDiff > RESI_MAX_FUTURE_DAYS) {
+      reasons.push('tanggal resi lama (tanggal resi tidak segar: ' + (h.tanggal || '-') + ')');
     }
     if (h.yakin !== true) {
       reasons.push('terdeteksi tidak wajar: AI tidak yakin');
     }
     if (!normalizedRujukan) {
-      reasons.push('resit tidak terbaca: nomor rujukan tidak terbaca');
+      reasons.push('resi tidak terbaca: nomor rujukan tidak terbaca');
     } else {
       const dupRef = await findDuplicateNomorRujukan(env, normalizedRujukan, cleanId);
       if (dupRef.duplicate) {
@@ -2164,7 +2164,7 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
           env,
           cleanType,
           cleanId,
-          buildManualMeta(aiResitRecord, recheckAlasan, normalizedRujukan, recheckDup)
+          buildManualMeta(aiResiRecord, recheckAlasan, normalizedRujukan, recheckDup)
         );
         if (!savedRecheck) {
           return { ok: true, skipped: true, reason: 'already_decided' };
@@ -2211,7 +2211,7 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
       const aiAlasan = 'nominal cocok, mata uang cocok, penerima cocok, status berjaya, tanggal segar, AI yakin, rujukan baru';
       const metaPatch = {
         bukti_hash: resolvedHash || meta.bukti_hash || '',
-        ai_resit: aiResitRecord,
+        ai_resi: aiResiRecord,
         ai_status: 'lulus_otomatis',
         ai_alasan: aiAlasan,
         ai_dibaca_pada: nowIso,
@@ -2252,7 +2252,7 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
       }
 
       const fallbackAlasan = String((approveRes && approveRes.error) || 'validasi aktivasi gagal').slice(0, 200);
-      const savedFallback = await saveAiFallbackMetaIfPending(env, cleanType, cleanId, buildManualMeta(aiResitRecord, fallbackAlasan, normalizedRujukan, null));
+      const savedFallback = await saveAiFallbackMetaIfPending(env, cleanType, cleanId, buildManualMeta(aiResiRecord, fallbackAlasan, normalizedRujukan, null));
       if (!savedFallback) {
         return { ok: true, skipped: true, reason: 'already_decided' };
       }
@@ -2286,7 +2286,7 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
     }
 
     const aiAlasan = reasons.join('; ');
-    const savedFallback = await saveAiFallbackMetaIfPending(env, cleanType, cleanId, buildManualMeta(aiResitRecord, aiAlasan, normalizedRujukan, dupMatched));
+    const savedFallback = await saveAiFallbackMetaIfPending(env, cleanType, cleanId, buildManualMeta(aiResiRecord, aiAlasan, normalizedRujukan, dupMatched));
     if (!savedFallback) {
       return { ok: true, skipped: true, reason: 'already_decided' };
     }
@@ -2433,7 +2433,7 @@ async function processAiEvaluationQueue(env, {
   if (!env || !env.DB) return { ok: false, processed: 0, escalated: 0, waves: 0, remaining: 0 };
   const safeBatch = Math.max(1, Math.min(AI_QUEUE_BATCH_SIZE, Number(maxBatch) || AI_QUEUE_BATCH_SIZE));
   const safeWaves = Math.max(1, Math.min(20, Number(maxWaves) || 5));
-  const runEval = typeof evalFn === 'function' ? evalFn : evaluasiResitOtomatis;
+  const runEval = typeof evalFn === 'function' ? evalFn : evaluasiResiOtomatis;
 
   let processed = 0;
   let escalated = 0;
@@ -2872,7 +2872,7 @@ async function expireOverdueAddons(env, { now = null } = {}) {
 
 export {
   PAYMENT_STATUS,
-  MODEL_BACA_RESIT,
+  MODEL_BACA_RESI,
   WAJIB_MANUAL_REMINDER_MS,
   WAJIB_MANUAL_REMINDER_THROTTLE_MS,
   normalizePaymentStatus,
@@ -2889,7 +2889,7 @@ export {
   backfillPaymentProofIndex,
   findDuplicateNomorRujukan,
   findDuplicateProofHash,
-  bacaResit,
+  bacaResi,
   enrichPaymentRow,
   approvePerpanjangOrder,
   rejectPerpanjangOrder,
@@ -2906,7 +2906,7 @@ export {
   nextAiQueueSeq,
   getAiQueueLoad,
   processAiEvaluationQueue,
-  evaluasiResitOtomatis,
+  evaluasiResiOtomatis,
   checkAndSendWajibManualReminders,
   maybeCheckWajibManualReminders,
   expireOverdueAddons,

@@ -59,9 +59,9 @@ function getWorkerMod() {
       getGrowAccessInfo: growNightlyMod.getGrowAccessInfo,
       runBackup: backupMod.runBackup,
       Sha256Streamer: backupMod.Sha256Streamer,
-      MODEL_BACA_RESIT: pembayaranMod.MODEL_BACA_RESIT,
-      bacaResit: pembayaranMod.bacaResit,
-      evaluasiResitOtomatis: pembayaranMod.evaluasiResitOtomatis,
+      MODEL_BACA_RESI: pembayaranMod.MODEL_BACA_RESI,
+      bacaResi: pembayaranMod.bacaResi,
+      evaluasiResiOtomatis: pembayaranMod.evaluasiResiOtomatis,
     }));
   }
   return _workerModPromise;
@@ -9861,34 +9861,34 @@ async function testPromptCLaporanGabunganBos() {
   }
 }
 
-async function testBacaResitDanEndpointTes() {
+async function testBacaResiDanEndpointTes() {
   const fs = require('fs');
-  const { default: workerMod, MODEL_BACA_RESIT, bacaResit } = await getWorkerMod();
+  const { default: workerMod, MODEL_BACA_RESI, bacaResi } = await getWorkerMod();
 
   // 1. Cek konfigurasi wrangler.toml
   const wranglerTxt = fs.readFileSync('wrangler.toml', 'utf8');
   assert.ok(/\[ai\]\s+binding\s*=\s*"AI"/.test(wranglerTxt), 'wrangler.toml harus memuat [ai] binding = "AI"');
-  assert.strictEqual(MODEL_BACA_RESIT, '@cf/qwen/qwen3.8-27b', 'MODEL_BACA_RESIT harus @cf/qwen/qwen3.8-27b');
+  assert.strictEqual(MODEL_BACA_RESI, '@cf/qwen/qwen3.8-27b', 'MODEL_BACA_RESI harus @cf/qwen/qwen3.8-27b');
 
   const sampleImg = 'data:image/jpeg;base64,' + Buffer.from('fake-jpeg-bytes').toString('base64');
 
   // 2. env.AI tidak ada -> tidak throw, return { ok: false, alasan }
-  const resNoAi = await bacaResit({}, sampleImg);
+  const resNoAi = await bacaResi({}, sampleImg);
   assert.strictEqual(resNoAi.ok, false);
   assert.strictEqual(resNoAi.alasan, 'ai_tidak_tersedia');
 
   // 3. Gambar invalid & kebesaran ditolak tanpa memanggil env.AI
   let calledOnBad = false;
   const mockEnvBad = { AI: { run: async () => { calledOnBad = true; return {}; } } };
-  const resBadFmt = await bacaResit(mockEnvBad, 'data:text/plain;base64,abc');
+  const resBadFmt = await bacaResi(mockEnvBad, 'data:text/plain;base64,abc');
   assert.strictEqual(resBadFmt.ok, false);
   assert.strictEqual(calledOnBad, false);
-  const resTooBig = await bacaResit(mockEnvBad, 'data:image/png;base64,' + 'A'.repeat(750010));
+  const resTooBig = await bacaResi(mockEnvBad, 'data:image/png;base64,' + 'A'.repeat(750010));
   assert.strictEqual(resTooBig.ok, false);
   assert.strictEqual(calledOnBad, false);
 
   // 4. env.AI.run throw error -> tidak throw, return { ok: false, alasan } ter-redaksi
-  const resErr = await bacaResit(
+  const resErr = await bacaResi(
     {
       ADMIN_PASSWORD: 'SUPER_SECRET_ADMIN_PW',
       AI: { run: async () => { throw new Error('boom SUPER_SECRET_ADMIN_PW ' + sampleImg); } },
@@ -9902,7 +9902,7 @@ async function testBacaResitDanEndpointTes() {
   // 5. Jawaban model berupa hasil.response dengan pagar ```json + cek payload & parameter
   let usedModel = '';
   let usedPayload = null;
-  const resOk = await bacaResit(
+  const resOk = await bacaResi(
     {
       AI: {
         run: async (model, payload) => {
@@ -9941,7 +9941,7 @@ async function testBacaResitDanEndpointTes() {
   });
 
   // 5b. Jawaban model berupa choices[0].message.content (OpenAI-style)
-  const resChoices = await bacaResit(
+  const resChoices = await bacaResi(
     {
       AI: {
         run: async () => ({
@@ -9970,18 +9970,18 @@ async function testBacaResitDanEndpointTes() {
   });
 
   // 5c. Respons kosong (keduanya tidak ada / whitespace) -> { ok: false, alasan: "respons_kosong" } tanpa throw
-  const resEmptyObj = await bacaResit({ AI: { run: async () => ({}) } }, sampleImg);
+  const resEmptyObj = await bacaResi({ AI: { run: async () => ({}) } }, sampleImg);
   assert.deepStrictEqual(resEmptyObj, { ok: false, alasan: 'respons_kosong' });
-  const resEmptyStr = await bacaResit(
+  const resEmptyStr = await bacaResi(
     { AI: { run: async () => ({ response: '   ', choices: [{ message: { content: '' } }] }) } },
     sampleImg
   );
   assert.deepStrictEqual(resEmptyStr, { ok: false, alasan: 'respons_kosong' });
-  const resNull = await bacaResit({ AI: { run: async () => null } }, sampleImg);
+  const resNull = await bacaResi({ AI: { run: async () => null } }, sampleImg);
   assert.deepStrictEqual(resNull, { ok: false, alasan: 'respons_kosong' });
 
   // 6. Jawaban model gagal parse -> { ok: false, alasan: "parse_gagal", mentah }
-  const resParseFail = await bacaResit(
+  const resParseFail = await bacaResi(
     { AI: { run: async () => ({ response: 'maaf gambar buram tidak bisa dibaca' }) } },
     sampleImg
   );
@@ -9989,11 +9989,11 @@ async function testBacaResitDanEndpointTes() {
   assert.strictEqual(resParseFail.alasan, 'parse_gagal');
   assert.strictEqual(resParseFail.mentah, 'maaf gambar buram tidak bisa dibaca');
 
-  // 7. Endpoint POST /api/admin/resit/tes: auth admin + validasi + read-only + tidak log gambar
-  const kvStore = new Map([['sess:tok-admin-resit', { expiresAt: Date.now() + 60000 }]]);
+  // 7. Endpoint POST /api/admin/resi/tes: auth admin + validasi + read-only + tidak log gambar
+  const kvStore = new Map([['sess:tok-admin-resi', { expiresAt: Date.now() + 60000 }]]);
   let dbMutated = false;
   const mockEnv = {
-    ADMIN_PASSWORD: 'pw-admin-resit-test',
+    ADMIN_PASSWORD: 'pw-admin-resi-test',
     ADMIN_KV: {
       get: async (k) => kvStore.get(k) || null,
       delete: async (k) => kvStore.delete(k),
@@ -10019,7 +10019,7 @@ async function testBacaResitDanEndpointTes() {
 
   // Tanpa auth -> 401
   const rUnauth = await workerMod.fetch(
-    new Request('https://kasirmudah.app/api/admin/resit/tes', {
+    new Request('https://kasirmudah.app/api/admin/resi/tes', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ gambar: sampleImg }),
@@ -10031,9 +10031,9 @@ async function testBacaResitDanEndpointTes() {
 
   // Dengan auth admin tapi gambar invalid -> 400
   const rBad = await workerMod.fetch(
-    new Request('https://kasirmudah.app/api/admin/resit/tes', {
+    new Request('https://kasirmudah.app/api/admin/resi/tes', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok-admin-resit' },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok-admin-resi' },
       body: JSON.stringify({ gambar: 'bukan-gambar' }),
     }),
     mockEnv,
@@ -10041,7 +10041,7 @@ async function testBacaResitDanEndpointTes() {
   );
   assert.strictEqual(rBad.status, 400, 'Gambar invalid wajib 400');
 
-  // Dengan auth admin & gambar valid -> 200, tidak ubah DB, tidak log isi resit/gambar
+  // Dengan auth admin & gambar valid -> 200, tidak ubah DB, tidak log isi resi/gambar
   const origLog = console.log;
   const origErr = console.error;
   const logged = [];
@@ -10049,9 +10049,9 @@ async function testBacaResitDanEndpointTes() {
   console.error = (...a) => logged.push(a.join(' '));
   try {
     const rOk = await workerMod.fetch(
-      new Request('https://kasirmudah.app/api/admin/resit/tes', {
+      new Request('https://kasirmudah.app/api/admin/resi/tes', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok-admin-resit' },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok-admin-resi' },
         body: JSON.stringify({ gambar: sampleImg }),
       }),
       mockEnv,
@@ -10066,19 +10066,19 @@ async function testBacaResitDanEndpointTes() {
     assert.strictEqual(bodyOk.hasil.yakin, false);
     assert.strictEqual(dbMutated, false, 'Endpoint tes tidak boleh mengubah DB');
     const joinedLogs = logged.join('\n');
-    assert.ok(!joinedLogs.includes('fake-jpeg-bytes') && !joinedLogs.includes('REF99'), 'Tidak boleh log gambar atau isi resit');
+    assert.ok(!joinedLogs.includes('fake-jpeg-bytes') && !joinedLogs.includes('REF99'), 'Tidak boleh log gambar atau isi resi');
   } finally {
     console.log = origLog;
     console.error = origErr;
   }
 }
 
-async function testAiResitOtomatisDanTelegramWebhook() {
+async function testAiResiOtomatisDanTelegramWebhook() {
   const fs = require('fs');
   const path = require('path');
   const workerMod = await getWorkerMod();
   const worker = workerMod.default;
-  const sampleProof = 'data:image/jpeg;base64,' + Buffer.from('fake-resit-bytes-secret-check').toString('base64');
+  const sampleProof = 'data:image/jpeg;base64,' + Buffer.from('fake-resi-bytes-secret-check').toString('base64');
   const today = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Kuala_Lumpur',
     year: 'numeric',
@@ -10197,9 +10197,9 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       assert.strictEqual(meta.ai_status, 'lulus_otomatis');
       assert.strictEqual(meta.ai_alasan, 'nominal cocok, mata uang cocok, penerima cocok, status berjaya, tanggal segar, AI yakin, rujukan baru');
       assert.strictEqual(meta.nomor_rujukan, 'REFAUTO001');
-      assert.strictEqual(meta.ai_resit.status_transaksi, 'berjaya');
-      assert.strictEqual(meta.ai_resit.yakin, true);
-      assert.ok(meta.ai_resit.waktu_dibaca);
+      assert.strictEqual(meta.ai_resi.status_transaksi, 'berjaya');
+      assert.strictEqual(meta.ai_resi.yakin, true);
+      assert.ok(meta.ai_resi.waktu_dibaca);
       assert.ok(meta.bukti_bayar, 'Gambar bukti bayar tetap disimpan');
 
       assert.strictEqual(tgCalls.length, 1);
@@ -10389,7 +10389,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       assert.strictEqual(meta.ai_status, 'perlu_keputusan_admin');
       assert.ok(meta.ai_alasan.includes('AI gagal/timeout'));
       assert.strictEqual(tgCalls.length, 1);
-      assert.ok(tgCalls[0].payload.text.includes('AI gagal membaca resit'));
+      assert.ok(tgCalls[0].payload.text.includes('AI gagal membaca resi'));
       assert.ok(tgCalls[0].payload.reply_markup.inline_keyboard[0][0].callback_data === 'bayar:lulus:perpanjang:' + reqId);
     }
 
@@ -10559,7 +10559,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       });
 
       // Evaluasi AI untuk tambahan harus kirim callback_data dengan jenis "tambahan"
-      await workerMod.evaluasiResitOtomatis(env, { type: 'addon', reqId: sharedId, dataUrlGambar: sampleProof });
+      await workerMod.evaluasiResiOtomatis(env, { type: 'addon', reqId: sharedId, dataUrlGambar: sampleProof });
       assert.strictEqual(tgCalls.length, 1);
       const btnsAddon = tgCalls[0].payload.reply_markup.inline_keyboard;
       assert.strictEqual(btnsAddon[0][0].callback_data, 'bayar:lulus:tambahan:' + sharedId);
@@ -10739,7 +10739,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       assert.strictEqual(rejAddonPanel.alasan_tolak, 'Nominal kurang RM5');
     }
 
-    // 13. Syarat ketat evaluasiResitOtomatis (penerima, status_transaksi, tanggal, normalisasi)
+    // 13. Syarat ketat evaluasiResiOtomatis (penerima, status_transaksi, tanggal, normalisasi)
     const runStrictCase = async (aiResult, label) => {
       tgCalls.length = 0;
       const env = makeTestEnv({
@@ -10797,13 +10797,13 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       assert.strictEqual(lic.sampai_tanggal, addDaysStr('2026-12-31', 30));
     }
 
-    // 13c. Resit RM tapi penerima RAJA GABUS -> perlu_keputusan_admin
+    // 13c. Resi RM tapi penerima RAJA GABUS -> perlu_keputusan_admin
     {
       const { meta, lic } = await runStrictCase({
         nominal: 29, mata_uang: 'RM', tanggal: today,
         penerima: 'RAJA GABUS NUSANTARA', nomor_rujukan: 'REF-STR-3',
         pengirim: 'BUDI', status_transaksi: 'berjaya', yakin: true,
-      }, 'resit RM penerima RAJA GABUS');
+      }, 'resi RM penerima RAJA GABUS');
       assert.strictEqual(meta.ai_status, 'perlu_keputusan_admin');
       assert.ok(meta.ai_alasan.includes('penerima tidak cocok: RAJA GABUS NUSANTARA'));
       assert.strictEqual(lic.sampai_tanggal, '2026-12-31');
@@ -10830,7 +10830,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
         pengirim: 'BUDI', status_transaksi: 'berjaya', yakin: true,
       }, 'tanggal 10 hari lalu');
       assert.strictEqual(meta.ai_status, 'perlu_keputusan_admin');
-      assert.ok(meta.ai_alasan.includes('tanggal resit tidak segar: ' + tenDaysAgo));
+      assert.ok(meta.ai_alasan.includes('tanggal resi tidak segar: ' + tenDaysAgo));
       assert.strictEqual(lic.sampai_tanggal, '2026-12-31');
     }
 
@@ -10839,7 +10839,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
     assert.ok(!joined.includes(tgToken), 'Tidak boleh log TELEGRAM_BOT_TOKEN');
     assert.ok(!joined.includes(tgChatId), 'Tidak boleh log TELEGRAM_CHAT_ID');
     assert.ok(!joined.includes(tgWebhookSecret), 'Tidak boleh log TELEGRAM_WEBHOOK_SECRET');
-    assert.ok(!joined.includes('fake-resit-bytes'), 'Tidak boleh log gambar resit');
+    assert.ok(!joined.includes('fake-resi-bytes'), 'Tidak boleh log gambar resi');
 
     // 14. /api/payment/status tidak membocorkan tanda internal (ai_*, perlu_admin, wajib_manual*, bukti_hash, bukti_riwayat, nomor_rujukan, pengingat_manual_*)
     {
@@ -10876,7 +10876,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
               reqId: 'perp_manual_1', type: 'perpanjang', nomor_pesanan: 'KM-ST-M1',
               status: 'Menunggu Verifikasi', harga_paket: 29, mata_uang: 'MYR',
               ai_status: 'perlu_keputusan_admin', ai_alasan: 'alasan rahasia internal',
-              ai_resit: { nominal: 10, yakin: false }, ai_dibaca_pada: nowIso,
+              ai_resi: { nominal: 10, yakin: false }, ai_dibaca_pada: nowIso,
             }),
           },
           {
@@ -10885,7 +10885,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
               reqId: 'perp_auto_1', type: 'perpanjang', nomor_pesanan: 'KM-ST-A1',
               status: 'Aktif', harga_paket: 29, mata_uang: 'MYR',
               ai_status: 'lulus_otomatis', ai_alasan: 'nominal cocok',
-              ai_resit: { nominal: 29, yakin: true }, ai_dibaca_pada: nowIso,
+              ai_resi: { nominal: 29, yakin: true }, ai_dibaca_pada: nowIso,
             }),
           },
           {
@@ -10894,7 +10894,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
               reqId: 'addon_manual_1', type: 'addon', nomor_pesanan: 'KM-ST-AM1',
               status: 'Menunggu Verifikasi', harga_paket: 15, mata_uang: 'MYR',
               ai_status: 'perlu_keputusan_admin', ai_alasan: 'penerima tidak cocok',
-              ai_resit: { nominal: 15, yakin: true }, ai_dibaca_pada: nowIso,
+              ai_resi: { nominal: 15, yakin: true }, ai_dibaca_pada: nowIso,
             }),
           },
           {
@@ -10915,7 +10915,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       assert.strictEqual(stRes.body.orders.length, 4);
       for (const ord of stRes.body.orders) {
         for (const forbidden of [
-          'ai_status', 'ai_alasan', 'ai_resit', 'ai_dibaca_pada',
+          'ai_status', 'ai_alasan', 'ai_resi', 'ai_dibaca_pada',
           'perlu_admin', 'wajib_manual', 'wajib_manual_alasan', 'wajib_manual_sejak',
           'wajib_manual_duplikat_id', 'wajib_manual_duplikat_nomor', 'wajib_manual_duplikat_kode',
           'wajib_manual_diloloskan', 'wajib_manual_alasan_sebelumnya', 'wajib_manual_duplikat_sebelumnya',
@@ -12222,8 +12222,8 @@ async function testMaskingMenuPerPeran() {
   await testPaket1PerbaikanListC();
   await testPromptA3RedaksiSecret();
   await testPromptCLaporanGabunganBos();
-  await testBacaResitDanEndpointTes();
-  await testAiResitOtomatisDanTelegramWebhook();
+  await testBacaResiDanEndpointTes();
+  await testAiResiOtomatisDanTelegramWebhook();
   await testTahap2SatuanDanKonversi();
   await testTahap3AturanStok();
   await testTahap4TukarCaraDanSemakPagi();

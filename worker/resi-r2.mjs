@@ -1,11 +1,11 @@
-// worker/resit-r2.mjs - Penyimpanan foto resit pembayaran di R2 (bucket terpisah: warungku-resit)
+// worker/resi-r2.mjs - Penyimpanan foto resi pembayaran di R2 (bucket terpisah: warungku-resi)
 import { d1All, d1First, d1Run } from './d1.mjs';
 import { getRedactSecretsFromEnv, sanitizeErrorMessage } from './helpers.mjs';
 
-const RESIT_R2_PREFIX = 'resit/';
-const MAX_RESIT_KEY_LEN = 240;
-const ALLOWED_RESIT_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const RESIT_DELETE_DAYS = 90;
+const RESI_R2_PREFIX = 'resi/';
+const MAX_RESI_KEY_LEN = 240;
+const ALLOWED_RESI_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const RESI_DELETE_DAYS = 90;
 
 function mimeToExt(mime) {
   if (mime === 'image/png') return 'png';
@@ -16,7 +16,7 @@ function mimeToExt(mime) {
 function normalizeMime(raw) {
   const m = String(raw || '').trim().toLowerCase();
   if (m === 'image/jpg') return 'image/jpeg';
-  if (ALLOWED_RESIT_MIME.has(m)) return m;
+  if (ALLOWED_RESI_MIME.has(m)) return m;
   return '';
 }
 
@@ -30,12 +30,12 @@ function sanitizeKeySegment(raw, fallback = 'item') {
   return s || fallback;
 }
 
-function isSafeResitR2Key(raw) {
+function isSafeResiR2Key(raw) {
   const key = String(raw || '').trim();
-  if (!key || key.length > MAX_RESIT_KEY_LEN) return false;
-  if (!key.startsWith(RESIT_R2_PREFIX)) return false;
+  if (!key || key.length > MAX_RESI_KEY_LEN) return false;
+  if (!key.startsWith(RESI_R2_PREFIX)) return false;
   if (key.includes('..') || key.includes('//') || key.includes('\\')) return false;
-  if (!/^resit\/[A-Za-z0-9._\-\/]+$/.test(key)) return false;
+  if (!/^resi\/[A-Za-z0-9._\-\/]+$/.test(key)) return false;
   return true;
 }
 
@@ -43,7 +43,7 @@ function buildProofPhotoApiUrl(key) {
   return '/api/admin/payment/proof-photo?key=' + encodeURIComponent(String(key || ''));
 }
 
-function parseResitDataUrl(dataUrl) {
+function parseResiDataUrl(dataUrl) {
   const s = String(dataUrl || '').trim();
   const m = s.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$/i);
   if (!m) {
@@ -80,12 +80,12 @@ function randomShortId() {
   return Array.from(arr).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-function buildResitR2Key({ kodeWarung, nomorPesanan, timestamp = '', ext = 'jpg' }) {
+function buildResiR2Key({ kodeWarung, nomorPesanan, timestamp = '', ext = 'jpg' }) {
   const segKode = sanitizeKeySegment(String(kodeWarung || '').toUpperCase(), 'UNKNOWN');
   const segOrder = sanitizeKeySegment(String(nomorPesanan || ''), 'ORDER');
   const tsRaw = String(timestamp || new Date().toISOString()).replace(/[^0-9]/g, '').slice(0, 14) || String(Date.now());
   const safeExt = ['jpg', 'png', 'webp'].includes(ext) ? ext : 'jpg';
-  return RESIT_R2_PREFIX + segKode + '/' + segOrder + '/' + tsRaw + '-' + randomShortId() + '.' + safeExt;
+  return RESI_R2_PREFIX + segKode + '/' + segOrder + '/' + tsRaw + '-' + randomShortId() + '.' + safeExt;
 }
 
 async function computeBytesSha256Hex(bytes) {
@@ -103,19 +103,19 @@ function bytesToBase64(bytes) {
   return btoa(binary);
 }
 
-async function uploadResitDataUrlToR2(env, { dataUrl, kodeWarung, nomorPesanan, nowIso = '' }) {
-  if (!env || !env.RESIT_BUCKET || typeof env.RESIT_BUCKET.put !== 'function') {
-    return { ok: false, error: 'Bucket R2 foto resit (RESIT_BUCKET / warungku-resit) belum di-bind di server.' };
+async function uploadResiDataUrlToR2(env, { dataUrl, kodeWarung, nomorPesanan, nowIso = '' }) {
+  if (!env || !env.RESI_BUCKET || typeof env.RESI_BUCKET.put !== 'function') {
+    return { ok: false, error: 'Bucket R2 foto resi (RESI_BUCKET / warungku-resi) belum di-bind di server.' };
   }
-  const parsed = parseResitDataUrl(dataUrl);
+  const parsed = parseResiDataUrl(dataUrl);
   if (!parsed.ok) return parsed;
-  const key = buildResitR2Key({
+  const key = buildResiR2Key({
     kodeWarung,
     nomorPesanan,
     timestamp: nowIso || new Date().toISOString(),
     ext: parsed.ext,
   });
-  await env.RESIT_BUCKET.put(key, parsed.bytes, {
+  await env.RESI_BUCKET.put(key, parsed.bytes, {
     httpMetadata: {
       contentType: parsed.mime,
       cacheControl: 'private, max-age=86400',
@@ -135,10 +135,10 @@ async function uploadResitDataUrlToR2(env, { dataUrl, kodeWarung, nomorPesanan, 
   };
 }
 
-async function readResitDataUrlFromR2(env, key) {
-  if (!env || !env.RESIT_BUCKET || typeof env.RESIT_BUCKET.get !== 'function') return '';
-  if (!isSafeResitR2Key(key)) return '';
-  const obj = await env.RESIT_BUCKET.get(key);
+async function readResiDataUrlFromR2(env, key) {
+  if (!env || !env.RESI_BUCKET || typeof env.RESI_BUCKET.get !== 'function') return '';
+  if (!isSafeResiR2Key(key)) return '';
+  const obj = await env.RESI_BUCKET.get(key);
   if (!obj) return '';
   const ab = await obj.arrayBuffer();
   const bytes = new Uint8Array(ab);
@@ -163,11 +163,11 @@ function buildBinaryImageResponse(body, mime) {
 function extractKeyFromProofUrl(rawUrl) {
   const s = String(rawUrl || '').trim();
   if (!s) return '';
-  if (isSafeResitR2Key(s)) return s;
+  if (isSafeResiR2Key(s)) return s;
   try {
     const u = new URL(s, 'https://local.invalid');
     const k = u.searchParams.get('key') || '';
-    return isSafeResitR2Key(k) ? k : '';
+    return isSafeResiR2Key(k) ? k : '';
   } catch (_) {
     return '';
   }
@@ -185,11 +185,11 @@ function formatNominalProofInfo(parsed) {
 function buildDeletedPhotoPayload(parsed) {
   const m = (parsed && typeof parsed === 'object') ? parsed : {};
   const nominalStr = formatNominalProofInfo(m);
-  const tarikh = String(m.tanggal_bayar || m.dikirim_bukti_pada || '-');
-  const rujukan = String(m.nomor_rujukan || (m.ai_resit && m.ai_resit.nomor_rujukan) || '-');
+  const tanggal = String(m.tanggal_bayar || m.dikirim_bukti_pada || '-');
+  const rujukan = String(m.nomor_rujukan || (m.ai_resi && m.ai_resi.nomor_rujukan) || '-');
   const hash = String(m.bukti_bayar_hash || m.bukti_hash || '-');
   const aktifSejak = String(m.verifikasi_akhir_pada || m.diproses_pada || m.tanggal_bayar || '-');
-  const message = 'Foto full sudah dihapus otomatis selepas 90 hari, data pembayaran masih ada: nominal ' + nominalStr + ', tarikh ' + tarikh + ', no rujukan ' + rujukan + ', hash ' + hash + '. Add-on sudah aktif dari tarikh ' + aktifSejak + '.';
+  const message = 'Foto full sudah dihapus otomatis setelah 90 hari, data pembayaran masih ada: nominal ' + nominalStr + ', tanggal ' + tanggal + ', no rujukan ' + rujukan + ', hash ' + hash + '. Add-on sudah aktif dari tanggal ' + aktifSejak + '.';
   return {
     ok: false,
     foto_status: 'hapus',
@@ -198,7 +198,7 @@ function buildDeletedPhotoPayload(parsed) {
     bukti_data: {
       nominal: Number(m.jumlah_dibayar !== undefined ? m.jumlah_dibayar : m.harga_paket) || 0,
       mata_uang: String(m.mata_uang || ''),
-      tarikh,
+      tanggal,
       nomor_rujukan: rujukan,
       hash,
       aktif_sejak: aktifSejak,
@@ -214,8 +214,8 @@ async function handleAdminGetProofPhoto(request, env, url) {
   let metaObj = null;
 
   if (rawKey) {
-    if (!isSafeResitR2Key(rawKey)) {
-      return new Response(JSON.stringify({ ok: false, error: 'Key foto resit tidak valid.' }), {
+    if (!isSafeResiR2Key(rawKey)) {
+      return new Response(JSON.stringify({ ok: false, error: 'Key foto resi tidak valid.' }), {
         status: 400,
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
       });
@@ -277,13 +277,13 @@ async function handleAdminGetProofPhoto(request, env, url) {
   }
 
   if (resolvedKey) {
-    if (!env || !env.RESIT_BUCKET || typeof env.RESIT_BUCKET.get !== 'function') {
-      return new Response(JSON.stringify({ ok: false, error: 'Bucket R2 RESIT_BUCKET belum di-bind.' }), {
+    if (!env || !env.RESI_BUCKET || typeof env.RESI_BUCKET.get !== 'function') {
+      return new Response(JSON.stringify({ ok: false, error: 'Bucket R2 RESI_BUCKET belum di-bind.' }), {
         status: 500,
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
       });
     }
-    const obj = await env.RESIT_BUCKET.get(resolvedKey);
+    const obj = await env.RESI_BUCKET.get(resolvedKey);
     if (!obj) {
       if (metaObj) {
         return new Response(JSON.stringify(buildDeletedPhotoPayload(metaObj)), {
@@ -291,7 +291,7 @@ async function handleAdminGetProofPhoto(request, env, url) {
           headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store' },
         });
       }
-      const genericMsg = 'Foto full sudah dihapus otomatis selepas 90 hari atau tidak ditemukan di R2; data pembayaran di D1 tetap ada.';
+      const genericMsg = 'Foto full sudah dihapus otomatis setelah 90 hari atau tidak ditemukan di R2; data pembayaran di D1 tetap ada.';
       return new Response(JSON.stringify({ ok: false, foto_status: 'hapus', error: genericMsg, message: genericMsg }), {
         status: 410,
         headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store' },
@@ -302,7 +302,7 @@ async function handleAdminGetProofPhoto(request, env, url) {
   }
 
   if (legacyDataUrl) {
-    const parsedImg = parseResitDataUrl(legacyDataUrl);
+    const parsedImg = parseResiDataUrl(legacyDataUrl);
     if (!parsedImg.ok) {
       return new Response(JSON.stringify({ ok: false, error: 'Foto lama tidak valid.' }), {
         status: 404,
@@ -324,8 +324,8 @@ function isBase64DataImage(val) {
 
 async function backfillPaymentProofsToR2(env, { dryRun = false, limit = 500, offset = 0 } = {}) {
   if (!env || !env.DB) return { ok: false, error: 'DB tidak tersedia' };
-  if (!dryRun && (!env.RESIT_BUCKET || typeof env.RESIT_BUCKET.put !== 'function')) {
-    return { ok: false, error: 'Bucket R2 foto resit (RESIT_BUCKET / warungku-resit) belum di-bind.' };
+  if (!dryRun && (!env.RESI_BUCKET || typeof env.RESI_BUCKET.put !== 'function')) {
+    return { ok: false, error: 'Bucket R2 foto resi (RESI_BUCKET / warungku-resi) belum di-bind.' };
   }
   const safeLimit = Math.max(1, Math.min(2000, Number(limit) || 500));
   const safeOffset = Math.max(0, Number(offset) || 0);
@@ -391,11 +391,11 @@ async function backfillPaymentProofsToR2(env, { dryRun = false, limit = 500, off
       const nextMeta = { ...parsed };
 
       if (hasMainB64) {
-        const parsedMain = parseResitDataUrl(parsed.bukti_bayar);
+        const parsedMain = parseResiDataUrl(parsed.bukti_bayar);
         if (!parsedMain.ok) throw new Error(parsedMain.error || 'parse_main_gagal');
         const mainHash = String(parsed.bukti_bayar_hash || parsed.bukti_hash || '').trim().toLowerCase()
           || await computeBytesSha256Hex(parsedMain.bytes);
-        const mainUp = await uploadResitDataUrlToR2(env, {
+        const mainUp = await uploadResiDataUrlToR2(env, {
           dataUrl: parsed.bukti_bayar,
           kodeWarung,
           nomorPesanan,
@@ -417,11 +417,11 @@ async function backfillPaymentProofsToR2(env, { dryRun = false, limit = 500, off
         for (const h of riw) {
           if (!h || typeof h !== 'object') continue;
           if (isBase64DataImage(h.bukti_bayar)) {
-            const parsedHist = parseResitDataUrl(h.bukti_bayar);
+            const parsedHist = parseResiDataUrl(h.bukti_bayar);
             if (!parsedHist.ok) throw new Error(parsedHist.error || 'parse_hist_gagal');
             const hHash = String(h.hash || h.bukti_hash || '').trim().toLowerCase()
               || await computeBytesSha256Hex(parsedHist.bytes);
-            const hUp = await uploadResitDataUrlToR2(env, {
+            const hUp = await uploadResiDataUrlToR2(env, {
               dataUrl: h.bukti_bayar,
               kodeWarung,
               nomorPesanan,
@@ -434,7 +434,7 @@ async function backfillPaymentProofsToR2(env, { dryRun = false, limit = 500, off
             copyH.key = hUp.key;
             copyH.hash = hHash;
             copyH.bukti_hash = hHash;
-            copyH.tarikh = copyH.tarikh || copyH.tanggal_bayar || copyH.diganti_pada || '';
+            copyH.tanggal = copyH.tanggal || copyH.tanggal_bayar || copyH.diganti_pada || '';
             copyH.ukuran = hUp.size;
             copyH.mime = hUp.mime;
             nextRiw.push(copyH);
@@ -480,15 +480,15 @@ async function backfillPaymentProofsToR2(env, { dryRun = false, limit = 500, off
 }
 
 export {
-  RESIT_R2_PREFIX,
-  RESIT_DELETE_DAYS,
-  isSafeResitR2Key,
-  parseResitDataUrl,
-  buildResitR2Key,
+  RESI_R2_PREFIX,
+  RESI_DELETE_DAYS,
+  isSafeResiR2Key,
+  parseResiDataUrl,
+  buildResiR2Key,
   buildProofPhotoApiUrl,
   extractKeyFromProofUrl,
-  uploadResitDataUrlToR2,
-  readResitDataUrlFromR2,
+  uploadResiDataUrlToR2,
+  readResiDataUrlFromR2,
   handleAdminGetProofPhoto,
   backfillPaymentProofsToR2,
 };

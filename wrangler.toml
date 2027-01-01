@@ -26,10 +26,10 @@ binding = "BACKUP_BUCKET"
 bucket_name = "warungku-backups"
 
 [[r2_buckets]]
-binding = "RESIT_BUCKET"
-bucket_name = "warungku-resit"
-# Lifecycle Rule KHUSUS bucket warungku-resit (JANGAN untuk warungku-backups):
-# - Lihat docs/r2-lifecycle-warungku-resit.json (1 rule: resit-hapus-90-hari, enabled: true).
+binding = "RESI_BUCKET"
+bucket_name = "warungku-resi"
+# Lifecycle Rule KHUSUS bucket warungku-resi (JANGAN untuk warungku-backups):
+# - Lihat docs/r2-lifecycle-warungku-resi.json (1 rule: resi-hapus-90-hari, enabled: true).
 # - Hari ke-90 (7776000 detik): hapus foto full dari R2 otomatis; data D1 settings & payment_proof_index tetap utuh selamanya.
 
 [triggers]

@@ -18,8 +18,8 @@ import { GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
 import { BACKUP_DAILY_CRON, getDurableBackupStatus, runBackup } from './worker/backup.mjs';
-import { PAYMENT_STATUS, MAX_AI_UPLOAD_ATTEMPTS, AI_LIMIT_REACHED_REASON, AI_LIMIT_REACHED_BOS_MSG, AI_QUEUE_BATCH_SIZE, normalizePaymentStatus, getPaymentMeta, savePaymentMeta, generatePaymentOrderNumber, writePaymentAuditLog, validateProofImageDataUrl, bacaResit, enrichPaymentRow, approvePerpanjangOrder, rejectPerpanjangOrder, approveAddonOrder, rejectAddonOrder, cancelPendingPaymentOrder, markPaymentFinalVerified, revokeAutoApprovedOrder, evaluasiResitOtomatis, nextAiQueueSeq, getAiQueueLoad, processAiEvaluationQueue, computeProofHash, upsertPaymentProofIndex, backfillPaymentProofIndex, checkAndSendWajibManualReminders, maybeCheckWajibManualReminders, expireOverdueAddons } from './worker/pembayaran.mjs';
-import { uploadResitDataUrlToR2, handleAdminGetProofPhoto, backfillPaymentProofsToR2 } from './worker/resit-r2.mjs';
+import { PAYMENT_STATUS, MAX_AI_UPLOAD_ATTEMPTS, AI_LIMIT_REACHED_REASON, AI_LIMIT_REACHED_BOS_MSG, AI_QUEUE_BATCH_SIZE, normalizePaymentStatus, getPaymentMeta, savePaymentMeta, generatePaymentOrderNumber, writePaymentAuditLog, validateProofImageDataUrl, bacaResi, enrichPaymentRow, approvePerpanjangOrder, rejectPerpanjangOrder, approveAddonOrder, rejectAddonOrder, cancelPendingPaymentOrder, markPaymentFinalVerified, revokeAutoApprovedOrder, evaluasiResiOtomatis, nextAiQueueSeq, getAiQueueLoad, processAiEvaluationQueue, computeProofHash, upsertPaymentProofIndex, backfillPaymentProofIndex, checkAndSendWajibManualReminders, maybeCheckWajibManualReminders, expireOverdueAddons } from './worker/pembayaran.mjs';
+import { uploadResiDataUrlToR2, handleAdminGetProofPhoto, backfillPaymentProofsToR2 } from './worker/resi-r2.mjs';
 import { loadGatewayConfigRow, formatGatewayConfigForBos, buildGatewayConfigForBos, saveGatewayConfig, getGatewayStatusPublic, getMejaTokenFromRequest, attachOrderToMejaSession, expireStaleDynamicPayments, createDynamicPayment, checkDynamicPayment, detectGatewayPayloadRef, processGatewayWebhook, listPaymentIssues, resolvePaymentIssue } from './worker/gateway.mjs';
 import { getLoyaltyConfig, saveLoyaltyConfig, getLoyaltyCustomerByPhone, awardLoyaltyPoints, validateLoyaltyRedeem, claimRedeemPoints, rollbackRedeemPoints, makeRedeemRefKey, allocateSenByWeight } from './worker/loyalty.mjs';
 import { handleAbsenMasuk, handleAbsenPulang, handleAbsenList, handleAbsenKoreksi, handleJadwalList, handleJadwalSave, handleJadwalHariIni } from './worker/absensi.mjs';
@@ -62,7 +62,7 @@ function sanitizePaymentOrderForBoss(out) {
   delete out.bukti_riwayat;
   delete out.ai_status;
   delete out.ai_alasan;
-  delete out.ai_resit;
+  delete out.ai_resi;
   delete out.ai_dibaca_pada;
   delete out.wajib_manual;
   delete out.wajib_manual_alasan;
@@ -2341,7 +2341,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const limit = Number(body?.limit) || 500;
         const offset = Number(body?.offset) || 0;
         const res = await backfillPaymentProofsToR2(env, { dryRun, limit, offset });
-        if (!res.ok) return json({ ok: false, error: res.error || 'Gagal backfill foto resit ke R2.' }, 500);
+        if (!res.ok) return json({ ok: false, error: res.error || 'Gagal backfill foto resi ke R2.' }, 500);
         return json(res);
       }
       if (path === '/api/admin/payment/backfill-proof-index' && method === 'POST') {
@@ -2356,11 +2356,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       // UJI BACA STRUK (ADMIN, HANYA BACA, TANPA SIMPAN / UBAH DATA)
-      if (path === '/api/admin/resit/tes' && method === 'POST') {
+      if (path === '/api/admin/resi/tes' && method === 'POST') {
         let body = {}; try { body = await request.json(); } catch (_) {}
         const imgCheck = validateProofImageDataUrl(body?.gambar);
         if (!imgCheck.ok) return json({ ok: false, alasan: imgCheck.error }, 400);
-        const hasil = await bacaResit(env, imgCheck.value);
+        const hasil = await bacaResi(env, imgCheck.value);
         return json(hasil, 200);
       }
 
@@ -12141,14 +12141,14 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const rawTgl = String(body?.tanggal_bayar || '').trim();
         const tanggalBayar = /^\d{4}-\d{2}-\d{2}$/.test(rawTgl) ? rawTgl : formatYmdInTz(new Date(), await getShopTimezone(env, kode));
         const now = new Date().toISOString();
-        const r2Up = await uploadResitDataUrlToR2(env, {
+        const r2Up = await uploadResiDataUrlToR2(env, {
           dataUrl: imgCheck.value,
           kodeWarung: kode,
           nomorPesanan: (meta && meta.nomor_pesanan) || reqId,
           nowIso: now,
         });
         if (!r2Up.ok) {
-          return json({ ok: false, error: r2Up.error || 'Gagal menyimpan foto resit ke penyimpanan.' }, 503);
+          return json({ ok: false, error: r2Up.error || 'Gagal menyimpan foto resi ke penyimpanan.' }, 503);
         }
         const claimRes = await d1Run(
           env,
@@ -12156,8 +12156,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           [PAYMENT_STATUS.WAITING_VERIFICATION, tanggalBayar, now, reqId, curStatus]
         );
         if ((Number(claimRes && claimRes.meta && claimRes.meta.changes) || 0) === 0) {
-          if (env.RESIT_BUCKET && typeof env.RESIT_BUCKET.delete === 'function') {
-            await env.RESIT_BUCKET.delete(r2Up.key).catch(() => {});
+          if (env.RESI_BUCKET && typeof env.RESI_BUCKET.delete === 'function') {
+            await env.RESI_BUCKET.delete(r2Up.key).catch(() => {});
           }
           return json({ ok: false, error: 'Pesanan sudah berubah status dan bukti tidak dapat dikirim lagi.' }, 409);
         }
@@ -12171,7 +12171,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           let prevMime = meta.bukti_bayar_mime || '';
           // Migrasi aman foto lama (base64) ke R2 bila ada upload ulang sebelum backfill dijalankan.
           if (!prevKey && typeof meta.bukti_bayar === 'string' && meta.bukti_bayar.startsWith('data:image/')) {
-            const legacyUp = await uploadResitDataUrlToR2(env, {
+            const legacyUp = await uploadResiDataUrlToR2(env, {
               dataUrl: meta.bukti_bayar,
               kodeWarung: kode,
               nomorPesanan: (meta && meta.nomor_pesanan) || reqId,
@@ -12190,7 +12190,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             key: prevKey,
             hash: prevHash,
             bukti_hash: prevHash,
-            tarikh: meta.tanggal_bayar || meta.dikirim_bukti_pada || '',
+            tanggal: meta.tanggal_bayar || meta.dikirim_bukti_pada || '',
             ukuran: prevSize,
             mime: prevMime,
             jumlah_dibayar: Number(meta.jumlah_dibayar) || 0,
@@ -12234,7 +12234,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           dikirim_bukti_pada: now,
           ai_status: aiLimitHit ? 'perlu_keputusan_admin' : 'menunggu_giliran_ai',
           ai_alasan: aiLimitHit ? AI_LIMIT_REACHED_REASON : '',
-          ai_resit: null,
+          ai_resi: null,
           ai_dibaca_pada: '',
           ai_antri_status: aiLimitHit ? 'manual_batas_ai' : 'menunggu_giliran',
           ai_antri_at: aiLimitHit ? '' : now,
@@ -12259,7 +12259,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           bukti_hash: buktiHash,
           nomor_rujukan: '',
           nominal: jumlahDibayar,
-          tarikh_resit: tanggalBayar,
+          tanggal_resi: tanggalBayar,
           status: PAYMENT_STATUS.WAITING_VERIFICATION,
           created_at: now,
         }).catch(() => {});
@@ -12325,7 +12325,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           nomor_pesanan: nextMeta.nomor_pesanan || '',
           ai_limit_reached: aiLimitHit,
           ai_antri_status: nextMeta.ai_antri_status,
-          pesan_bos: aiLimitHit ? AI_LIMIT_REACHED_BOS_MSG : (isQueueBusy ? 'Sedang diproses, sila tunggu' : ''),
+          pesan_bos: aiLimitHit ? AI_LIMIT_REACHED_BOS_MSG : (isQueueBusy ? 'Sedang diproses, silakan tunggu' : ''),
           row: enriched,
         });
       }
@@ -12348,10 +12348,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const addonKeys = addonRows.map((r) => 'pay_meta_addon_' + (r.id || r.$id)).filter(Boolean);
         const [metaPerpRows, metaAddonRows] = await Promise.all([
           perpKeys.length
-            ? d1All(env, 'settings', 'SELECT "key", json_remove(value, \'$.bukti_bayar\', \'$.bukti_bayar_url\', \'$.bukti_bayar_key\', \'$.bukti_bayar_hash\', \'$.bukti_bayar_size\', \'$.bukti_bayar_mime\', \'$.bukti_riwayat\', \'$.ai_resit\', \'$.ai_alasan\', \'$.wajib_manual_alasan\', \'$.nomor_rujukan\') AS value FROM settings WHERE "key" IN (' + perpKeys.map(() => '?').join(',') + ')', perpKeys)
+            ? d1All(env, 'settings', 'SELECT "key", json_remove(value, \'$.bukti_bayar\', \'$.bukti_bayar_url\', \'$.bukti_bayar_key\', \'$.bukti_bayar_hash\', \'$.bukti_bayar_size\', \'$.bukti_bayar_mime\', \'$.bukti_riwayat\', \'$.ai_resi\', \'$.ai_alasan\', \'$.wajib_manual_alasan\', \'$.nomor_rujukan\') AS value FROM settings WHERE "key" IN (' + perpKeys.map(() => '?').join(',') + ')', perpKeys)
             : Promise.resolve([]),
           addonKeys.length
-            ? d1All(env, 'settings', 'SELECT "key", json_remove(value, \'$.bukti_bayar\', \'$.bukti_bayar_url\', \'$.bukti_bayar_key\', \'$.bukti_bayar_hash\', \'$.bukti_bayar_size\', \'$.bukti_bayar_mime\', \'$.bukti_riwayat\', \'$.ai_resit\', \'$.ai_alasan\', \'$.wajib_manual_alasan\', \'$.nomor_rujukan\') AS value FROM settings WHERE "key" IN (' + addonKeys.map(() => '?').join(',') + ')', addonKeys)
+            ? d1All(env, 'settings', 'SELECT "key", json_remove(value, \'$.bukti_bayar\', \'$.bukti_bayar_url\', \'$.bukti_bayar_key\', \'$.bukti_bayar_hash\', \'$.bukti_bayar_size\', \'$.bukti_bayar_mime\', \'$.bukti_riwayat\', \'$.ai_resi\', \'$.ai_alasan\', \'$.wajib_manual_alasan\', \'$.nomor_rujukan\') AS value FROM settings WHERE "key" IN (' + addonKeys.map(() => '?').join(',') + ')', addonKeys)
             : Promise.resolve([]),
         ]);
         const perpMetaMap = {};

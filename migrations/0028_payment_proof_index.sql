@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS payment_proof_index (
   bukti_hash TEXT NOT NULL DEFAULT '',
   nomor_rujukan_normalisasi TEXT NOT NULL DEFAULT '',
   nominal REAL,
-  tarikh_resit TEXT NOT NULL DEFAULT '',
+  tanggal_resi TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'Menunggu Verifikasi',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),

@@ -195,7 +195,7 @@
     <ol class="pay-steps">
       <li data-i18n="byr_step_1">Scan QR dan transfer jumlah persis di atas.</li>
       <li><span data-i18n="byr_step_2_pre">Pastikan nama penerima sebelum sahkan:</span> <b id="qrStepRecipientName">-</b>.</li>
-      <li data-i18n="byr_step_3">Screenshot resit yang nampak nominal, tanggal, nama penerima, dan nomor rujukan.</li>
+      <li data-i18n="byr_step_3">Screenshot resi yang nampak nominal, tanggal, nama penerima, dan nomor rujukan.</li>
       <li data-i18n="byr_step_4">Upload screenshot itu di bawah ini.</li>
     </ol>
     <img id="qrPayImg" class="qr-pay" src="" alt="QR Pembayaran">
@@ -218,10 +218,10 @@
   <label class="field-lbl" id="labelMataUangJumlah" for="ordJumlah" data-i18n="byr_jumlah_bayar">Jumlah yang Harus Dibayar</label>
   <input id="ordJumlah" type="number" readonly style="background:#f3f4f6;font-family:var(--font-mono);font-weight:700">
   <hr class="proof-divider">
-  <div class="upload-criteria" data-i18n="byr_upload_criteria">Screenshot resit transfer, pastikan terlihat: nominal, tanggal, nama penerima, dan nomor rujukan.</div>
+  <div class="upload-criteria" data-i18n="byr_upload_criteria">Screenshot resi transfer, pastikan terlihat: nominal, tanggal, nama penerima, dan nomor rujukan.</div>
   <label class="field-lbl" for="ordTanggal" data-i18n="byr_tanggal_transfer">Tanggal Transfer</label>
   <input id="ordTanggal" type="date">
-  <label class="field-lbl" for="ordBuktiFile" data-i18n="byr_upload_lbl">Upload Screenshot Resit Transfer (Wajib)</label>
+  <label class="field-lbl" for="ordBuktiFile" data-i18n="byr_upload_lbl">Upload Screenshot Resi Transfer (Wajib)</label>
   <div class="upload-hint" data-i18n="byr_upload_hint">Format gambar JPG/PNG, dari galeri atau screenshot langsung.</div>
   <input id="ordBuktiFile" type="file" accept="image/*" onchange="pilihBukti(this)">
   <img id="ordBuktiPreview" class="bukti-preview" alt="Preview bukti transfer">
@@ -1198,7 +1198,7 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg, 
     ord.type = 'addon';
     bukaFormBukti(ord);
     var nominalTxt = formatHargaDisplay(ord.harga_paket, ord.mata_uang || CURRENCY, ord.harga_paket_tampilan); // PERBAIKAN IDR: nominal pesan sesuai mata uang
-    setMsg(TT('byr_pesanan_dibuat_a', 'Pesanan') + ' ' + ord.nomor_pesanan + ' ' + TT('byr_pesanan_dibuat_b', 'dibuat. Transfer persis') + ' ' + nominalTxt + ' ' + TT('byr_pesanan_dibuat_c', 'lewat QR di bawah lalu upload screenshot resit.'), false); // PERBAIKAN IDR:
+    setMsg(TT('byr_pesanan_dibuat_a', 'Pesanan') + ' ' + ord.nomor_pesanan + ' ' + TT('byr_pesanan_dibuat_b', 'dibuat. Transfer persis') + ' ' + nominalTxt + ' ' + TT('byr_pesanan_dibuat_c', 'lewat QR di bawah lalu upload screenshot resi.'), false); // PERBAIKAN IDR:
     muatStatusPembayaran({ autoOpenPending: false });
   } catch(e) {
     tanganiGagalBuatPesanan(e, null, 0);

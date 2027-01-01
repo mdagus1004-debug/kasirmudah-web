@@ -3007,11 +3007,11 @@ function renderBuktiSection(x, unlockApproveId){
   if(x && x.foto_status === 'hapus'){
     var nomTxt = fmtHargaAdmin(Number(x.jumlah_dibayar || x.harga_paket) || 0, x.mata_uang || '');
     var tglTxt = x.tanggal_bayar || x.dikirim_bukti_pada || '-';
-    var rujTxt = x.nomor_rujukan || (x.ai_resit && x.ai_resit.nomor_rujukan) || '-';
+    var rujTxt = x.nomor_rujukan || (x.ai_resi && x.ai_resi.nomor_rujukan) || '-';
     var hTxt = x.bukti_bayar_hash || x.bukti_hash || '-';
     var aktifTxt = x.verifikasi_akhir_pada || x.diproses_pada || x.tanggal_bayar || '-';
     return '<div class="meta" style="color:var(--muted);line-height:1.45"><b>Foto sudah dihapus otomatis (90 hari)</b><br>' +
-      'Foto full sudah dihapus otomatis selepas 90 hari, data pembayaran masih ada: nominal <b>' + esc(nomTxt) + '</b>, tarikh <b>' + esc(tglTxt) + '</b>, no rujukan <b class="mono">' + esc(rujTxt) + '</b>, hash <span class="mono">' + esc(hTxt) + '</span>. Add-on sudah aktif dari tarikh <b>' + esc(aktifTxt) + '</b>.' +
+      'Foto full sudah dihapus otomatis setelah 90 hari, data pembayaran masih ada: nominal <b>' + esc(nomTxt) + '</b>, tanggal <b>' + esc(tglTxt) + '</b>, no rujukan <b class="mono">' + esc(rujTxt) + '</b>, hash <span class="mono">' + esc(hTxt) + '</span>. Add-on sudah aktif dari tanggal <b>' + esc(aktifTxt) + '</b>.' +
     '</div>';
   }
   if(hasOrderProofAdmin(x)){
@@ -3122,8 +3122,8 @@ async function loadAiReviewColumns(){
           var id = ambilId(x);
           var mataUang = x.mata_uang || '';
           var hargaValid = hargaTampilAdmin(Number(x.harga_paket) || 0, x.harga_paket_tampilan, mataUang);
-          var nomAi = x.ai_resit && typeof x.ai_resit.nominal === 'number' ? x.ai_resit.nominal : (Number(x.jumlah_dibayar) || hargaValid);
-          var rujukan = x.nomor_rujukan || (x.ai_resit && x.ai_resit.nomor_rujukan) || '-';
+          var nomAi = x.ai_resi && typeof x.ai_resi.nominal === 'number' ? x.ai_resi.nominal : (Number(x.jumlah_dibayar) || hargaValid);
+          var rujukan = x.nomor_rujukan || (x.ai_resi && x.ai_resi.nomor_rujukan) || '-';
           var waktu = x.diproses_pada || x.ai_dibaca_pada || '';
           var paketLbl = formatPaketDisplayAdmin(x.paket || x.jenis_addon || '-', Boolean(x.is_cabang));
           return '<div class="item manual-flag">' +
@@ -3158,9 +3158,9 @@ async function loadAiReviewColumns(){
         var mataUang = x.mata_uang || '';
         var hargaPaket = Number(x.harga_paket) || 0;
         var hargaValid = hargaTampilAdmin(hargaPaket, x.harga_paket_tampilan, mataUang);
-        var nomAi = x.ai_resit && typeof x.ai_resit.nominal === 'number' ? x.ai_resit.nominal : (Number(x.jumlah_dibayar) || hargaValid);
-        var rujukan = x.nomor_rujukan || (x.ai_resit && x.ai_resit.nomor_rujukan) || '-';
-        var waktu = x.diproses_pada || (x.ai_resit && x.ai_resit.waktu_dibaca) || x.ai_dibaca_pada || '';
+        var nomAi = x.ai_resi && typeof x.ai_resi.nominal === 'number' ? x.ai_resi.nominal : (Number(x.jumlah_dibayar) || hargaValid);
+        var rujukan = x.nomor_rujukan || (x.ai_resi && x.ai_resi.nomor_rujukan) || '-';
+        var waktu = x.diproses_pada || (x.ai_resi && x.ai_resi.waktu_dibaca) || x.ai_dibaca_pada || '';
         var verifBadge = x.dibatalkan_dari_otomatis
           ? '<span class="badge off">Dibatalkan Admin</span>'
           : (x.belum_verifikasi_akhir
@@ -3197,10 +3197,10 @@ async function loadAiReviewColumns(){
         var mataUang = x.mata_uang || '';
         var hargaPaket = Number(x.harga_paket) || 0;
         var hargaValid = hargaTampilAdmin(hargaPaket, x.harga_paket_tampilan, mataUang);
-        var nomAiRaw = x.ai_resit && typeof x.ai_resit.nominal === 'number' ? x.ai_resit.nominal : null;
-        var curAi = x.ai_resit && x.ai_resit.mata_uang ? x.ai_resit.mata_uang : (mataUang === 'IDR' ? 'Rp' : (mataUang === 'MYR' ? 'RM' : ''));
+        var nomAiRaw = x.ai_resi && typeof x.ai_resi.nominal === 'number' ? x.ai_resi.nominal : null;
+        var curAi = x.ai_resi && x.ai_resi.mata_uang ? x.ai_resi.mata_uang : (mataUang === 'IDR' ? 'Rp' : (mataUang === 'MYR' ? 'RM' : ''));
         var nomAiTxt = nomAiRaw !== null ? fmtHargaAdmin(nomAiRaw, curAi === 'Rp' ? 'IDR' : (curAi === 'RM' ? 'MYR' : '')) : 'Tidak terbaca';
-        var rujukan = x.nomor_rujukan || (x.ai_resit && x.ai_resit.nomor_rujukan) || '-';
+        var rujukan = x.nomor_rujukan || (x.ai_resi && x.ai_resi.nomor_rujukan) || '-';
         var alasanAi = x.wajib_manual_alasan || x.ai_alasan || 'Menunggu pembacaan AI / verifikasi manual';
         var dupTxt = formatDupOrderAdmin(x);
         var jumlahBayar = Number(x.jumlah_dibayar) || 0;
@@ -3629,7 +3629,7 @@ function formatAksiLabel(aksi){
     BAYAR_TOLAK: 'Verifikasi Bayaran Ditolak',
     BAYAR_WAJIB_MANUAL: 'AI Tahan (Wajib Verifikasi Manual)',
     BAYAR_AI_ANTRI: 'AI Masuk Antrean (Menunggu Giliran)',
-    BAYAR_AI_GAGAL: 'AI Gagal / Timeout Baca Resit',
+    BAYAR_AI_GAGAL: 'AI Gagal / Timeout Baca Resi',
     BAYAR_GAGAL_VALIDASI: 'Upload Bukti Gagal Validasi',
     BAYAR_VERIFIKASI_AKHIR: 'Verifikasi Akhir Admin (Mutasi Cocok)',
     BAYAR_BALIK_OTOMATIS: 'Aktivasi Otomatis Dimatikan & Dibalikkan',

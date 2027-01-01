@@ -613,7 +613,7 @@ Mencakup seluruh binding `env.*` yang dipakai di `worker.mjs` dan `worker/*.mjs`
 | `env.BACKUP_BUCKET` | `BACKUP_BUCKET` | `warungku-backups` (R2 Bucket) | BELUM DIPASTIKAN | Sudah didefinisikan di `wrangler.toml`; cek live dengan `wrangler r2 bucket list` |
 | `env.KEDAI_ROOM` | `KEDAI_ROOM` | `KedaiRoom` (Durable Object, migration tag `v1`, `new_sqlite_classes`) | BELUM DIPASTIKAN | Sudah didefinisikan di `wrangler.toml` dan diekspor di `worker.mjs`; cek di Dashboard Worker → Settings → Bindings |
 | `env.ASSETS` | `ASSETS` | Static Assets (`directory = "./"`, `run_worker_first`) | BELUM DIPASTIKAN | Sudah didefinisikan di `wrangler.toml`; pastikan aset ikut terdeploy via `wrangler deploy` |
-| `env.AI` | `AI` | Workers AI (`binding = "AI"`, dipakai `bacaResit()` di `worker/pembayaran.mjs`) | BELUM DIPASTIKAN | Sudah didefinisikan di `wrangler.toml`; cek di Dashboard Worker → Settings → Bindings bahwa Workers AI aktif |
+| `env.AI` | `AI` | Workers AI (`binding = "AI"`, dipakai `bacaResi()` di `worker/pembayaran.mjs`) | BELUM DIPASTIKAN | Sudah didefinisikan di `wrangler.toml`; cek di Dashboard Worker → Settings → Bindings bahwa Workers AI aktif |
 
 > **Catatan:** Script **tidak** memakai nama generik `env.KV` atau `env.R2`; binding KV memakai nama `env.ADMIN_KV` dan binding R2 memakai nama `env.BACKUP_BUCKET`. Cron triggers di `wrangler.toml`: `0 18 * * *`, `0 19 * * *`, `0 * * * *`.
 

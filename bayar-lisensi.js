@@ -820,7 +820,7 @@ async function kirimBuktiBayar(){
     btn.textContent = TT('byr_kirim_bukti_btn', 'Kirim Bukti Bayar');
     setProofMsg('', false);
     if(data.ai_limit_reached || (data.row && data.row.ai_limit_reached)){
-      setMsg(data.pesan_bos || TT('byr_ai_batas_3x', 'Sudah 3x cuba AI, foto diteruskan ke admin untuk cek manual, sila tunggu. Kamu masih boleh upload foto yang lebih jelas.'), false);
+      setMsg(data.pesan_bos || TT('byr_ai_batas_3x', 'Sudah 3x coba AI, foto diteruskan ke admin untuk cek manual, silakan tunggu. Kamu masih bisa upload foto yang lebih jelas.'), false);
     } else if(data.ai_antri_status === 'menunggu_giliran' && data.pesan_bos){
       setMsg(data.pesan_bos, false);
     } else {
@@ -898,7 +898,7 @@ async function konfirmasiBatalkanPesanan(id){
       var boxProof = document.getElementById('paymentProofBox');
       if(boxProof) boxProof.style.display = 'none';
     }
-    setMsg(TT('byr_batal_ok', 'Pesanan dibatalkan. Anda boleh pilih paket baru.'), false);
+    setMsg(TT('byr_batal_ok', 'Pesanan dibatalkan. Anda bisa pilih paket baru.'), false);
     muatStatusPembayaran({ autoOpenPending: false, pollKind: 'manual' });
   }catch(e){
     setMsg(TT('byr_batal_gagal', 'Gagal membatalkan pesanan.'), true);
@@ -1161,9 +1161,9 @@ function renderStatusBayarListBox(ordersInput){
       var isAiLimit = Boolean(o.ai_limit_reached || o.ai_antri_status === 'manual_batas_ai');
       var isAiQueue = (o.ai_antri_status === 'menunggu_giliran' || o.ai_antri_status === 'diproses');
       var waitMsgTxt = isAiLimit
-        ? (o.ai_pesan_bos || TT('byr_ai_batas_3x', 'Sudah 3x cuba AI, foto diteruskan ke admin untuk cek manual, sila tunggu. Kamu masih boleh upload foto yang lebih jelas.'))
+        ? (o.ai_pesan_bos || TT('byr_ai_batas_3x', 'Sudah 3x coba AI, foto diteruskan ke admin untuk cek manual, silakan tunggu. Kamu masih bisa upload foto yang lebih jelas.'))
         : (isAiQueue
-            ? (o.ai_pesan_bos || TT('byr_ai_antri', 'Sedang diproses, sila tunggu'))
+            ? (o.ai_pesan_bos || TT('byr_ai_antri', 'Sedang diproses, silakan tunggu'))
             : TT('byr_wait_auto', 'Bukti sedang diperiksa. Biasanya aktif dalam 1 menit. Halaman ini memperbarui sendiri.'));
       waitHtml = '<div class="wait-note">' +
         esc(waitMsgTxt) +

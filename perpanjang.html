@@ -231,7 +231,7 @@ async function ajukan(paket, hari, tier, periode){
     ord.type = 'perpanjang';
     bukaFormBukti(ord);
     var nominalTxt = formatHargaDisplay(ord.harga_paket, ord.mata_uang || CURRENCY, ord.harga_paket_tampilan); // PERBAIKAN IDR: nominal pesan sesuai mata uang
-    setMsg(TT('byr_pesanan_dibuat_a', 'Pesanan') + ' ' + ord.nomor_pesanan + ' ' + TT('byr_pesanan_dibuat_b', 'dibuat. Transfer persis') + ' ' + nominalTxt + ' ' + TT('byr_pesanan_dibuat_c', 'lewat QR di bawah lalu upload screenshot resit.'), false); // PERBAIKAN IDR:
+    setMsg(TT('byr_pesanan_dibuat_a', 'Pesanan') + ' ' + ord.nomor_pesanan + ' ' + TT('byr_pesanan_dibuat_b', 'dibuat. Transfer persis') + ' ' + nominalTxt + ' ' + TT('byr_pesanan_dibuat_c', 'lewat QR di bawah lalu upload screenshot resi.'), false); // PERBAIKAN IDR:
     muatStatusPembayaran({ autoOpenPending: false });
   }catch(e){
     tanganiGagalBuatPesanan(e, null, 0);

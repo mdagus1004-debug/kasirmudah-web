@@ -1,7 +1,7 @@
 // tests/paket-tanpa-tolak-otomatis.test.js
 // Tes server-side & UI untuk Paket TANPA-TOLAK-OTOMATIS:
 // 1. Nominal tidak cocok -> tetap Menunggu Verifikasi, wajib_manual=true, tidak aktif, Telegram PERLU VERIFIKASI MANUAL
-// 2. Tanggal resit lama & AI gagal/timeout -> tetap Menunggu Verifikasi, wajib_manual=true dengan alasan spesifik
+// 2. Tanggal resi lama & AI gagal/timeout -> tetap Menunggu Verifikasi, wajib_manual=true dengan alasan spesifik
 // 3. File bukti sama (SHA-256) pada warung sama & warung berbeda -> wajib_manual=true, alasan bukti duplikat + ID pembanding
 // 4. Nomor referensi sama dengan file berbeda (termasuk pembanding Menunggu Verifikasi) -> wajib_manual=true + ID pembanding
 // 5. Duplikat dari pesanan Dibatalkan atau Ditolak -> TIDAK dianggap duplikat, auto-approve tetap berjalan
@@ -27,7 +27,7 @@ import {
   savePaymentMeta,
   computeProofHash,
   findDuplicateNomorRujukan,
-  evaluasiResitOtomatis,
+  evaluasiResiOtomatis,
   checkAndSendWajibManualReminders,
   maybeCheckWajibManualReminders,
   WAJIB_MANUAL_REMINDER_MS,
@@ -109,10 +109,39 @@ function makeMockKv() {
   };
 }
 
+function makeMockR2() {
+  const map = new Map();
+  return {
+    _map: map,
+    async put(key, body, opts = {}) {
+      const bytes = body instanceof Uint8Array
+        ? new Uint8Array(body)
+        : (body instanceof ArrayBuffer ? new Uint8Array(body.slice(0)) : new Uint8Array(Buffer.from(body || '')));
+      map.set(key, { bytes, httpMetadata: opts.httpMetadata || {}, customMetadata: opts.customMetadata || {} });
+    },
+    async get(key) {
+      if (!map.has(key)) return null;
+      const entry = map.get(key);
+      return {
+        body: entry.bytes,
+        httpMetadata: entry.httpMetadata,
+        customMetadata: entry.customMetadata,
+        size: entry.bytes.byteLength,
+        async arrayBuffer() {
+          return entry.bytes.buffer.slice(entry.bytes.byteOffset, entry.bytes.byteOffset + entry.bytes.byteLength);
+        },
+      };
+    },
+    async delete(key) { map.delete(key); },
+  };
+}
+
 function createHarness() {
   const sqlite = new DatabaseSync(':memory:');
   const schemaSql = fs.readFileSync(path.join(ROOT, 'schema.sql'), 'utf8');
   sqlite.exec(schemaSql);
+  const mig0028Sql = fs.readFileSync(path.join(ROOT, 'migrations', '0028_payment_proof_index.sql'), 'utf8');
+  sqlite.exec(mig0028Sql);
   const DB = makeSqliteD1(sqlite);
   const telegramSent = [];
 
@@ -135,6 +164,7 @@ function createHarness() {
   const env = {
     DB,
     ADMIN_KV: makeMockKv(),
+    RESI_BUCKET: makeMockR2(),
     ADMIN_PASSWORD: 'test-admin-password',
     SESSION_SECRET: 'sess-secret-tanpa-tolak-123456',
     TELEGRAM_BOT_TOKEN: 'tg-token-test',
@@ -199,7 +229,7 @@ const FORBIDDEN_BOSS_FIELDS = [
   'wajib_manual', 'wajib_manual_alasan', 'wajib_manual_sejak',
   'wajib_manual_duplikat_id', 'wajib_manual_duplikat_nomor', 'wajib_manual_duplikat_kode',
   'wajib_manual_diloloskan', 'wajib_manual_alasan_sebelumnya', 'wajib_manual_duplikat_sebelumnya',
-  'perlu_admin', 'ai_status', 'ai_alasan', 'ai_resit', 'ai_dibaca_pada',
+  'perlu_admin', 'ai_status', 'ai_alasan', 'ai_resi', 'ai_dibaca_pada',
   'bukti_bayar', 'bukti_hash', 'bukti_versi', 'bukti_riwayat',
   'nomor_rujukan', 'pengingat_manual_dikirim_pada', 'pengingat_manual_sent',
 ];
@@ -270,7 +300,7 @@ await test('1. Nominal tidak cocok -> Menunggu Verifikasi, wajib_manual=true, Te
   } finally { h.restore(); }
 });
 
-await test('2. Tanggal resit lama & AI gagal/timeout -> tetap Menunggu Verifikasi, wajib_manual=true dengan alasan spesifik', async () => {
+await test('2. Tanggal resi lama & AI gagal/timeout -> tetap Menunggu Verifikasi, wajib_manual=true dengan alasan spesifik', async () => {
   const h = createHarness();
   try {
     const today = formatYmdInTz(new Date(), 'Asia/Kuala_Lumpur');
@@ -278,7 +308,7 @@ await test('2. Tanggal resit lama & AI gagal/timeout -> tetap Menunggu Verifikas
     await seedShop(h.env, { kode: 'KM-TT2', negara: 'MY', tier: 'RM 29' });
     const tok = await loginBos(h.env, 'KM-TT2');
 
-    // A: tanggal resit lama
+    // A: tanggal resi lama
     const crA = await reqJson(h.env, '/api/perpanjang/request', 'POST', { kode_warung: 'KM-TT2', paket: 'RM 29 (Bulanan)', tier: 'RM 29', periode: 'bulanan' }, { 'X-Shop-Token': tok });
     const reqIdA = crA.body.row.id;
     h.setAi(async () => ({
@@ -295,7 +325,7 @@ await test('2. Tanggal resit lama & AI gagal/timeout -> tetap Menunggu Verifikas
     const metaA = await getPaymentMeta(h.env, 'perpanjang', reqIdA);
     assert.equal(rowA.status, PAYMENT_STATUS.WAITING_VERIFICATION);
     assert.equal(metaA.wajib_manual, true);
-    assert.ok(String(metaA.wajib_manual_alasan || '').includes('tanggal resit lama'));
+    assert.ok(String(metaA.wajib_manual_alasan || '').includes('tanggal resi lama'));
 
     // B: AI error / tidak terbaca
     const crB = await reqJson(h.env, '/api/perpanjang/request', 'POST', { kode_warung: 'KM-TT2', paket: 'RM 29 (Bulanan)', tier: 'RM 29', periode: 'bulanan' }, { 'X-Shop-Token': tok });
@@ -309,7 +339,7 @@ await test('2. Tanggal resit lama & AI gagal/timeout -> tetap Menunggu Verifikas
     const metaB = await getPaymentMeta(h.env, 'perpanjang', reqIdB);
     assert.equal(rowB.status, PAYMENT_STATUS.WAITING_VERIFICATION);
     assert.equal(metaB.wajib_manual, true);
-    assert.ok(String(metaB.wajib_manual_alasan || '').includes('resit tidak terbaca'));
+    assert.ok(String(metaB.wajib_manual_alasan || '').includes('resi tidak terbaca'));
     assert.ok(String(metaB.bukti_hash || '').length === 64, 'Hash tetap tersimpan meski AI gagal');
   } finally { h.restore(); }
 });
@@ -601,7 +631,12 @@ await test('8. Upload ulang bukti bersih saat Menunggu Verifikasi -> arsip bukti
     assert.equal(meta2.wajib_manual, false);
     assert.equal(meta2.upload_ke, 2);
     assert.equal(meta2.bukti_riwayat.length, 1, 'Bukti lama wajib tersimpan di bukti_riwayat');
-    assert.equal(meta2.bukti_riwayat[0].bukti_bayar, PNG_A);
+    assert.ok(String(meta2.bukti_riwayat[0].key || '').startsWith('resi/'), 'Bukti lama wajib tersimpan di R2 prefix resi/');
+    assert.equal(meta2.bukti_riwayat[0].bukti_bayar, undefined, 'Base64 tidak disimpan di D1 bukti_riwayat');
+    const r2Obj = await h.env.RESI_BUCKET.get(meta2.bukti_riwayat[0].key);
+    assert.ok(r2Obj, 'Objek bukti lama wajib ada di RESI_BUCKET');
+    const r2DataUrl = 'data:' + r2Obj.httpMetadata.contentType + ';base64,' + Buffer.from(await r2Obj.arrayBuffer()).toString('base64');
+    assert.equal(r2DataUrl, PNG_A);
     assert.equal(meta2.bukti_riwayat[0].wajib_manual, true);
     assert.equal(meta2.verifikasi_akhir_status, 'belum');
   } finally { h.restore(); }
@@ -709,7 +744,7 @@ await test('10. Pengingat Telegram 6 jam: tidak sebelum 6j, sekali sesudah 6j, t
 
 await test('11. Statis & UI: versi cache/JS, admin_perpanjang.html, bayar-lisensi.js, tanpa auto-reject di server', async () => {
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const CACHE = 'kasirmudah-v81';"), 'sw.js wajib kasirmudah-v81');
+  assert.ok(sw.includes("const CACHE = 'kasirmudah-v93';"), 'sw.js wajib kasirmudah-v93');
 
   for (const f of ['perpanjang.html', 'tambahan.html']) {
     const html = fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -733,12 +768,12 @@ await test('11. Statis & UI: versi cache/JS, admin_perpanjang.html, bayar-lisens
   }
 
   const pembayaranSrc = fs.readFileSync(path.join(ROOT, 'worker/pembayaran.mjs'), 'utf8');
-  const evalStart = pembayaranSrc.indexOf('async function evaluasiResitOtomatis');
+  const evalStart = pembayaranSrc.indexOf('async function evaluasiResiOtomatis');
   assert.ok(evalStart > 0);
   const evalSlice = pembayaranSrc.slice(evalStart, pembayaranSrc.indexOf('export {', evalStart));
-  assert.ok(!evalSlice.includes('rejectPerpanjangOrder'), 'evaluasiResitOtomatis tidak boleh memanggil rejectPerpanjangOrder');
-  assert.ok(!evalSlice.includes('rejectAddonOrder'), 'evaluasiResitOtomatis tidak boleh memanggil rejectAddonOrder');
-  assert.ok(!evalSlice.includes('PAYMENT_STATUS.REJECTED'), 'evaluasiResitOtomatis tidak boleh mengubah status ke Ditolak');
+  assert.ok(!evalSlice.includes('rejectPerpanjangOrder'), 'evaluasiResiOtomatis tidak boleh memanggil rejectPerpanjangOrder');
+  assert.ok(!evalSlice.includes('rejectAddonOrder'), 'evaluasiResiOtomatis tidak boleh memanggil rejectAddonOrder');
+  assert.ok(!evalSlice.includes('PAYMENT_STATUS.REJECTED'), 'evaluasiResiOtomatis tidak boleh mengubah status ke Ditolak');
 });
 
 await test('12. Dua pesanan file berbeda nomor_rujukan sama upload paralel -> paling banyak 1 lulus otomatis, 0 ditolak', async () => {
@@ -836,24 +871,22 @@ await test('13. nomor_rujukan disimpan ke metadata sebelum keputusan dan terbaca
     const origPrepare = h.env.DB.prepare.bind(h.env.DB);
     h.env.DB.prepare = (sql) => {
       const stmt = origPrepare(sql);
-      if (String(sql).includes('SELECT * FROM settings WHERE "key" LIKE ?') && !seenBeforeDecision) {
+      if (String(sql).includes('FROM payment_proof_index') && String(sql).includes('nomor_rujukan_normalisasi') && !seenBeforeDecision) {
         const origBind = stmt.bind.bind(stmt);
         stmt.bind = (...args) => {
           const bound = origBind(...args);
           const origAll = bound.all.bind(bound);
           bound.all = async () => {
-            if (args[0] === 'pay_meta_perpanjang_%') {
-              const curRow = await origPrepare('SELECT status FROM perpanjang_requests WHERE id = ?').bind(reqId).first();
-              const curMetaRow = await origPrepare('SELECT value FROM settings WHERE "key" = ? LIMIT 1').bind('pay_meta_perpanjang_' + reqId).first();
-              if (curMetaRow && curMetaRow.value) {
-                const parsed = JSON.parse(String(curMetaRow.value));
-                if (parsed.nomor_rujukan === 'REFPREDEC99') {
-                  seenBeforeDecision = {
-                    statusSql: curRow ? curRow.status : '',
-                    aiStatus: parsed.ai_status || '',
-                    nomorRujukan: parsed.nomor_rujukan,
-                  };
-                }
+            const curRow = await origPrepare('SELECT status FROM perpanjang_requests WHERE id = ?').bind(reqId).first();
+            const curMetaRow = await origPrepare('SELECT value FROM settings WHERE "key" = ? LIMIT 1').bind('pay_meta_perpanjang_' + reqId).first();
+            if (curMetaRow && curMetaRow.value) {
+              const parsed = JSON.parse(String(curMetaRow.value));
+              if (parsed.nomor_rujukan === 'REFPREDEC99') {
+                seenBeforeDecision = {
+                  statusSql: curRow ? curRow.status : '',
+                  aiStatus: parsed.ai_status || '',
+                  nomorRujukan: parsed.nomor_rujukan,
+                };
               }
             }
             return origAll();
@@ -871,7 +904,7 @@ await test('13. nomor_rujukan disimpan ke metadata sebelum keputusan dan terbaca
       }),
     }));
 
-    const evalRes = await evaluasiResitOtomatis(h.env, { type: 'perpanjang', reqId, dataUrlGambar: PNG_A, buktiHash: hashA, buktiVersi: 'v_pre_1' });
+    const evalRes = await evaluasiResiOtomatis(h.env, { type: 'perpanjang', reqId, dataUrlGambar: PNG_A, buktiHash: hashA, buktiVersi: 'v_pre_1' });
     assert.equal(evalRes.keputusan, 'lulus_otomatis', JSON.stringify(evalRes));
     assert.ok(seenBeforeDecision, 'nomor_rujukan wajib sudah tersimpan ke metadata saat cek duplikat sebelum keputusan');
     assert.equal(seenBeforeDecision.statusSql, PAYMENT_STATUS.WAITING_VERIFICATION, 'Status SQL masih Menunggu Verifikasi saat nomor_rujukan sudah terbaca');

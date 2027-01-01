@@ -1,11 +1,11 @@
 {
-  "bucket": "warungku-resit",
+  "bucket": "warungku-resi",
   "rules": [
     {
-      "id": "resit-hapus-90-hari",
+      "id": "resi-hapus-90-hari",
       "enabled": true,
       "conditions": {
-        "prefix": "resit/"
+        "prefix": "resi/"
       },
       "deleteObjectsTransition": {
         "condition": {

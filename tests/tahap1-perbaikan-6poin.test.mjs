@@ -274,7 +274,7 @@ test('Poin 3: adminUnlockAndChangeCurrency dan POST /api/admin/currency/unlock d
 test('Poin 4: worker/pembayaran.mjs memakai zona waktu toko (bukan RESIT_TIMEZONE tunggal Asia/Kuala_Lumpur)', () => {
   const src = fs.readFileSync(path.join(ROOT, 'worker/pembayaran.mjs'), 'utf8');
   assert.equal(/RESIT_TIMEZONE/.test(src), false, 'RESIT_TIMEZONE tunggal harus dihapus');
-  assert.equal(/getShopTimezone\(env,\s*kode\)/.test(src), true, 'Harus memanggil getShopTimezone(env, kode) saat cek tanggal resit');
+  assert.equal(/getShopTimezone\(env,\s*kode\)/.test(src), true, 'Harus memanggil getShopTimezone(env, kode) saat cek tanggal resi');
 });
 
 test('Poin 5: efaktur tidak punya angka cadangan RM 5 di lisensi/tambahan, tetapi tetap bisa dibeli toko ID Rp 15.000', async () => {
