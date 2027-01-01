@@ -1886,6 +1886,17 @@
           <div class="bos-settings-group" data-sg="sistem">
             <button type="button" class="bos-accordion-head" onclick="pilihSettingBos('sistem', true)"><span>⚙️ <span data-i18n="bos_set_sistem_acc">Sistem, PIN &amp; Cetak QR</span></span><span class="acc-arrow">▾</span></button>
             <div class="bos-settings-group-body">
+              <div class="card" id="cardTambahKuotaInfoBos" style="margin-bottom:0">
+                <h2 style="margin:0 0 8px" data-i18n="bos_addon_info_title">Tambah Kuota &amp; Lainnya</h2>
+                <ul style="margin:0 0 10px;padding:8px 12px 8px 26px;border-radius:8px;background:#f8fafc;border:1px solid var(--line-soft);font-size:12.5px;line-height:1.5;color:var(--ink)">
+                  <li data-i18n="bos_addon_info_kuota">Tambah Kuota untuk tambah kapasitas, contoh tambah meja, tambah staf, tambah menu.</li>
+                  <li data-i18n="bos_addon_info_fitur">Tambah Fitur untuk tambah fitur, contoh TV, Layar Pelanggan, Kiosk, e-Faktur.</li>
+                  <li data-i18n="bos_addon_info_perpanjang">Perpanjang untuk perpanjang masa aktif atau naik paket.</li>
+                </ul>
+                <button type="button" class="btn-lock" onclick="window.location.href='tambahan.html'" data-i18n="bos_link_tambah_addon">🔒 Tambah Kuota &amp; Lainnya</button>
+                <a href="perpanjang.html" class="btn-ghost" style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:8px;text-decoration:none;font-weight:700" data-i18n="bos_link_perpanjang">Perpanjang / Riwayat Bayaran</a>
+              </div>
+
               <div class="card" style="margin-bottom:0">
                 <h2>⚡ <span data-i18n="hemat_judul">Mode Hemat / Lite Mode</span></h2>
                 <p class="muted" style="margin:0 0 8px" data-i18n="hemat_desc">Kurangi beban database dengan melewati status perantara (Masak / Antar) &amp; log rutin (Lunas / Terima QR).</p>
@@ -2679,7 +2690,7 @@
 
 <script src="license.js?v=10.2"></script>
 <script src="offline.js?v=3"></script>
-<script src="bahasa-core.js?v=13.21"></script>
+<script src="bahasa-core.js?v=13.22"></script>
 <script src="subscribe.js?v=3"></script>
 <script src="riwayat-lipat.js?v=1"></script>
 <script>

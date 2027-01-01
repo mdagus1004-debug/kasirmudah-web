@@ -2293,7 +2293,11 @@
       bos_mode_kiosk_order_hint:'Pilih Mode Restoran dulu, baru aktifkan tablet Kiosk.',
       bos_kiosk_step_1:'Langkah 1: Pilih Mode Restoran dulu',
       bos_kiosk_step_2:'Langkah 2: Aktifkan Kiosk di tablet',
-      bos_kiosk_step_3:'Langkah 3: Pindai QR atau masukkan Kode Pendek di tablet'
+      bos_kiosk_step_3:'Langkah 3: Pindai QR atau masukkan Kode Pendek di tablet',
+      bos_addon_info_title:'Tambah Kuota & Lainnya',
+      bos_addon_info_kuota:'Tambah Kuota untuk tambah kapasitas, contoh tambah meja, tambah staf, tambah menu.',
+      bos_addon_info_fitur:'Tambah Fitur untuk tambah fitur, contoh TV, Layar Pelanggan, Kiosk, e-Faktur.',
+      bos_addon_info_perpanjang:'Perpanjang untuk perpanjang masa aktif atau naik paket.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("id", DATA);

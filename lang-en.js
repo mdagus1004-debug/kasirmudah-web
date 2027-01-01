@@ -2293,7 +2293,11 @@
       bos_mode_kiosk_order_hint:'Choose Restaurant Mode first, then activate the Kiosk tablet.',
       bos_kiosk_step_1:'Step 1: Choose Restaurant Mode first',
       bos_kiosk_step_2:'Step 2: Activate Kiosk on the tablet',
-      bos_kiosk_step_3:'Step 3: Scan the QR or enter the Short Code on the tablet'
+      bos_kiosk_step_3:'Step 3: Scan the QR or enter the Short Code on the tablet',
+      bos_addon_info_title:'Add Quota & More',
+      bos_addon_info_kuota:'Add Quota increases capacity, such as more tables, staff, or menu items.',
+      bos_addon_info_fitur:'Add Feature adds features, such as TV, Customer Display, Kiosk, or e-Invoice.',
+      bos_addon_info_perpanjang:'Renew extends your active period or upgrades your plan.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);
