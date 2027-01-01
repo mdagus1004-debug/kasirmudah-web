@@ -990,11 +990,24 @@
   function scheduleReconnect() {
     if (destroyed || !deviceInfo) return;
     if (reconnectTimer) clearTimeout(reconnectTimer);
-    var baseDelay = RECONNECT_DELAYS[Math.min(reconnectAttempt, RECONNECT_DELAYS.length - 1)];
-    var jitter = Math.floor(Math.random() * 5000); // jeda acak 0-5 detik (bukan kripto)
-    var delay = Math.min(30000, baseDelay + jitter);
+    var delay = 30000;
+    try {
+      var failCount = reconnectAttempt + 1;
+      var jitter = Math.floor(Math.random() * 5000); // jeda acak 0-5 detik (bukan kripto)
+      if (failCount <= 10) {
+        var baseDelay = RECONNECT_DELAYS[Math.min(reconnectAttempt, RECONNECT_DELAYS.length - 1)];
+        delay = Math.min(30000, baseDelay + jitter);
+      } else if (failCount === 11) {
+        delay = Math.min(300000, 120000 + jitter);
+      } else {
+        delay = 300000;
+      }
+    } catch (_) {
+      delay = 30000;
+    }
     reconnectAttempt++;
     reconnectTimer = setTimeout(function () {
+      reconnectTimer = null;
       connectWithDevice();
     }, delay);
   }
@@ -1168,12 +1181,23 @@
     els.pairCodeInput.value = String(els.pairCodeInput.value || '').replace(/\D/g, '').slice(0, 6);
   });
 
+  function triggerImmediateReconnectCd() {
+    if (destroyed || !deviceInfo) return;
+    if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
+    reconnectAttempt = 0;
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    connectWithDevice();
+  }
+
+  window.addEventListener('online', triggerImmediateReconnectCd);
+
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible' && deviceInfo) {
       requestWakeLock();
-      if (!ws || ws.readyState !== 1) {
-        connectWithDevice();
-      }
+      triggerImmediateReconnectCd();
     }
   });
 

@@ -206,6 +206,26 @@ export class KedaiRoom {
       });
     }
 
+    if (url.pathname === '/__internal/has-layar' && request.method === 'GET') {
+      const targetKode = String(url.searchParams.get('kode') || '').trim().toUpperCase();
+      const layarRoles = new Set(['layar', 'tv', 'status']);
+      const sockets = (this.state && typeof this.state.getWebSockets === 'function')
+        ? this.state.getWebSockets()
+        : [];
+      let count = 0;
+      for (const ws of sockets) {
+        if (typeof ws.readyState === 'number' && ws.readyState !== 1) continue;
+        const ident = this._readWsIdentity(ws);
+        if (targetKode && ident.kode && ident.kode !== targetKode) continue;
+        if (!layarRoles.has(ident.role)) continue;
+        count++;
+      }
+      return new Response(JSON.stringify({ ok: true, active: count > 0, count }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
     return new Response('Not found', { status: 404 });
   }
 

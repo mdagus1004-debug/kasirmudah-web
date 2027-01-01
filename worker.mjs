@@ -7564,16 +7564,64 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
         const uniqMenuIds = Array.from(new Set(parsedReqItems.map((x) => x.menu_id)));
         const hasVarian = parsedReqItems.some((x) => Boolean(x.varian));
-        const [menuMap, pajakSettingRow, menuOpsiSettingRow, currencyRow, allRincian, allBahan] = await Promise.all([
+        const loadRincianDanBahanForMenus = async () => {
+          const fallbackAll = async () => {
+            const [rRows, bRows] = await Promise.all([
+              d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ?', [auth.kode]),
+              d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]),
+            ]);
+            return { allRincian: rRows, allBahan: bRows, filtered: false };
+          };
+          if (!uniqMenuIds.length) {
+            return { allRincian: [], allBahan: [], filtered: true };
+          }
+          try {
+            const chunkSize = 90;
+            const rRows = [];
+            for (let i = 0; i < uniqMenuIds.length; i += chunkSize) {
+              const part = uniqMenuIds.slice(i, i + chunkSize);
+              const ph = part.map(() => '?').join(', ');
+              const fetched = await d1All(
+                env,
+                'rincian_menu',
+                'SELECT * FROM rincian_menu WHERE kedai = ? AND menu_id IN (' + ph + ')',
+                [auth.kode, ...part]
+              );
+              if (Array.isArray(fetched) && fetched.length) rRows.push(...fetched);
+            }
+            const usedBahanIds = Array.from(new Set(rRows.map((r) => r && r.bahan_id).filter(Boolean)));
+            if (!usedBahanIds.length) {
+              return { allRincian: rRows, allBahan: [], filtered: true };
+            }
+            const bRows = [];
+            for (let i = 0; i < usedBahanIds.length; i += chunkSize) {
+              const part = usedBahanIds.slice(i, i + chunkSize);
+              const ph = part.map(() => '?').join(', ');
+              const fetched = await d1All(
+                env,
+                'bahan',
+                'SELECT * FROM bahan WHERE kedai = ? AND id IN (' + ph + ')',
+                [auth.kode, ...part]
+              );
+              if (Array.isArray(fetched) && fetched.length) bRows.push(...fetched);
+            }
+            return { allRincian: rRows, allBahan: bRows, filtered: true };
+          } catch (_) {
+            return await fallbackAll();
+          }
+        };
+        const [menuMap, pajakSettingRow, menuOpsiSettingRow, currencyRow, rincianBahanRes] = await Promise.all([
           getD1RowsByIds(env, 'menus', uniqMenuIds),
           d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['pajak_' + auth.kode]),
           hasVarian
             ? d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['menu_opsi_' + auth.kode])
             : Promise.resolve(null),
           getShopCurrency(env, auth.kode),
-          d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ?', [auth.kode]),
-          d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]),
+          loadRincianDanBahanForMenus(),
         ]);
+        const allRincian = rincianBahanRes.allRincian;
+        const allBahan = rincianBahanRes.allBahan;
+        const isRincianBahanFiltered = Boolean(rincianBahanRes.filtered);
         const pajakCfg = parseJsonSafe(pajakSettingRow && pajakSettingRow.value, {});
         const menuOpsiMap = parseJsonSafe(menuOpsiSettingRow && menuOpsiSettingRow.value, {});
         const orderCurrency = String(currencyRow || '').trim().toUpperCase();
@@ -8027,7 +8075,72 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               );
             }
             if (touchedBahanIds.length > 0) {
-              const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, touchedBahanIds, now, overrideMap, { allBahan });
+              let recalcPreload = { allBahan };
+              if (isRincianBahanFiltered) {
+                try {
+                  const chunkSize = 90;
+                  const uniqTouched = Array.from(new Set(touchedBahanIds.filter(Boolean)));
+                  const orderMenuIdSet = new Set(uniqMenuIds);
+                  const extraMenuIds = [];
+                  const extraMenuIdSet = new Set();
+                  for (let i = 0; i < uniqTouched.length; i += chunkSize) {
+                    const part = uniqTouched.slice(i, i + chunkSize);
+                    const ph = part.map(() => '?').join(', ');
+                    const sibRows = await d1All(
+                      env,
+                      'rincian_menu',
+                      'SELECT DISTINCT menu_id FROM rincian_menu WHERE kedai = ? AND bahan_id IN (' + ph + ')',
+                      [auth.kode, ...part]
+                    );
+                    for (const sr of (sibRows || [])) {
+                      const smid = sr && sr.menu_id;
+                      if (smid && !orderMenuIdSet.has(smid) && !extraMenuIdSet.has(smid)) {
+                        extraMenuIdSet.add(smid);
+                        extraMenuIds.push(smid);
+                      }
+                    }
+                  }
+                  let recalcRincian = allRincian;
+                  let recalcBahan = allBahan;
+                  if (extraMenuIds.length > 0) {
+                    const extraRincian = [];
+                    for (let i = 0; i < extraMenuIds.length; i += chunkSize) {
+                      const part = extraMenuIds.slice(i, i + chunkSize);
+                      const ph = part.map(() => '?').join(', ');
+                      const fetched = await d1All(
+                        env,
+                        'rincian_menu',
+                        'SELECT * FROM rincian_menu WHERE kedai = ? AND menu_id IN (' + ph + ')',
+                        [auth.kode, ...part]
+                      );
+                      if (Array.isArray(fetched) && fetched.length) extraRincian.push(...fetched);
+                    }
+                    const missingBahanIds = Array.from(new Set(
+                      extraRincian
+                        .map((r) => r && r.bahan_id)
+                        .filter((bid) => bid && !bahanMap.has(bid))
+                    ));
+                    const extraBahan = [];
+                    for (let i = 0; i < missingBahanIds.length; i += chunkSize) {
+                      const part = missingBahanIds.slice(i, i + chunkSize);
+                      const ph = part.map(() => '?').join(', ');
+                      const fetched = await d1All(
+                        env,
+                        'bahan',
+                        'SELECT * FROM bahan WHERE kedai = ? AND id IN (' + ph + ')',
+                        [auth.kode, ...part]
+                      );
+                      if (Array.isArray(fetched) && fetched.length) extraBahan.push(...fetched);
+                    }
+                    recalcRincian = allRincian.concat(extraRincian);
+                    recalcBahan = allBahan.concat(extraBahan);
+                  }
+                  recalcPreload = { allRincian: recalcRincian, allBahan: recalcBahan };
+                } catch (_) {
+                  recalcPreload = null;
+                }
+              }
+              const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, touchedBahanIds, now, overrideMap, recalcPreload);
               batchStmts.push(...recalc.stmts);
               updatedMenusFromBahan = recalc.updatedMenus;
               preloadedFromBahan = recalc.preloaded || null;

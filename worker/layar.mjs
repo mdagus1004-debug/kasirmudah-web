@@ -308,6 +308,28 @@ function normalizeNoAntrianList(input) {
   return out;
 }
 
+async function hasActiveLayarSocket(env, cleanKode) {
+  try {
+    if (!env || !env.KEDAI_ROOM || !cleanKode) return false;
+    const roomId = env.KEDAI_ROOM.idFromName(cleanKode);
+    const stub = env.KEDAI_ROOM.get(roomId);
+    const res = await stub.fetch(
+      'https://kedai-room.internal/__internal/has-layar?kode=' + encodeURIComponent(cleanKode),
+      {
+        method: 'GET',
+        headers: { 'X-Kedai-Internal': '1' },
+      }
+    );
+    if (!res || !res.ok) return true;
+    const data = await res.json().catch(() => null);
+    if (!data || typeof data.active !== 'boolean') return true;
+    return data.active;
+  } catch (_) {
+    // Pengaman: bila pemeriksaan gagal, tetap jalankan cara lama agar TV tidak pernah kehilangan siaran.
+    return true;
+  }
+}
+
 async function publishLayarQueueUpdatesNow(env, ctx, kode, noAntrians) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   const list = normalizeNoAntrianList(noAntrians);
@@ -316,6 +338,9 @@ async function publishLayarQueueUpdatesNow(env, ctx, kode, noAntrians) {
   invalidateLayarSnapshotCache(env, cleanKode);
   const access = await checkLayarStatusAccess(env, cleanKode, { requireToken: false });
   if (!access.ok) return 0;
+
+  const hasLayar = await hasActiveLayarSocket(env, cleanKode);
+  if (!hasLayar) return 0;
 
   let sent = 0;
   for (const noAnt of list) {

@@ -168,9 +168,21 @@
       return;
     }
     setStatus('reconnecting');
-    var baseDelay = Math.min(30000, 1000 * Math.pow(2, attempt));
-    var jitter = Math.floor(Math.random() * 1000);
-    var delay = baseDelay + jitter;
+    var delay = 30000;
+    try {
+      var failCount = attempt + 1;
+      var jitter = Math.floor(Math.random() * 1000);
+      if (failCount <= 10) {
+        var baseDelay = Math.min(30000, 1000 * Math.pow(2, attempt));
+        delay = Math.min(30000, baseDelay + jitter);
+      } else if (failCount === 11) {
+        delay = Math.min(300000, 120000 + jitter);
+      } else {
+        delay = 300000;
+      }
+    } catch (_) {
+      delay = 30000;
+    }
     attempt += 1;
     reconnectTimer = setTimeout(function () {
       reconnectTimer = null;
@@ -236,6 +248,11 @@
       });
       if (stopped || connGen !== myGen || activeOpts !== myOpts) return;
       var data = await res.json().catch(function () { return {}; });
+      if (res.status === 401 || res.status === 403) {
+        if (connGen === myGen) connecting = false;
+        setStatus('putus');
+        return;
+      }
       if (!res.ok || !data || data.ok === false || !data.ticket) {
         if (connGen === myGen) connecting = false;
         scheduleReconnect();

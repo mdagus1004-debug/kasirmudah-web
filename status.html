@@ -1124,9 +1124,21 @@ window.getKodeWarung = function () {
   function scheduleReconnect(retrySnapshotFirst) {
     if (locked || stopped || reconnectTimer) return;
     setConnState('retry');
-    var baseDelay = Math.min(30000, 2000 * Math.pow(2, reconnectAttempt));
-    var jitter = Math.floor(Math.random() * 5000); // jeda acak 0-5 detik (bukan kripto)
-    var delay = Math.min(30000, baseDelay + jitter);
+    var delay = 30000;
+    try {
+      var failCount = reconnectAttempt + 1;
+      var jitter = Math.floor(Math.random() * 5000); // jeda acak 0-5 detik (bukan kripto)
+      if (failCount <= 10) {
+        var baseDelay = Math.min(30000, 2000 * Math.pow(2, reconnectAttempt));
+        delay = Math.min(30000, baseDelay + jitter);
+      } else if (failCount === 11) {
+        delay = Math.min(300000, 120000 + jitter);
+      } else {
+        delay = 300000;
+      }
+    } catch (_) {
+      delay = 30000;
+    }
     reconnectAttempt += 1;
     reconnectTimer = setTimeout(async function () {
       reconnectTimer = null;
@@ -1162,7 +1174,7 @@ window.getKodeWarung = function () {
         body: JSON.stringify({ kode_warung: kodeWarung, token: tokenLayar }),
       });
       var tData = await tRes.json().catch(function () { return {}; });
-      if (tRes.status === 403 || (tData && (tData.code === 'LAYAR_ADDON_TIDAK_AKTIF' || tData.code === 'LAYAR_TOKEN_TIDAK_VALID'))) {
+      if (tRes.status === 401 || tRes.status === 403 || (tData && (tData.code === 'LAYAR_ADDON_TIDAK_AKTIF' || tData.code === 'LAYAR_TOKEN_TIDAK_VALID'))) {
         connecting = false;
         showLockScreen((tData && tData.code === 'LAYAR_TOKEN_TIDAK_VALID') ? LOCK_MSG_TOKEN : LOCK_MESSAGE);
         return;
@@ -1274,6 +1286,34 @@ window.getKodeWarung = function () {
         try { localStorage.setItem(MUTE_STORAGE_KEY, isMuted ? '1' : '0'); } catch (_) {}
         updateMuteUi();
         if (!isMuted) ensureAudioContext();
+      });
+    }
+    var triggerImmediateReconnect = async function () {
+      if (locked || stopped || connecting || !kodeWarung || !tokenLayar) return;
+      if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
+      reconnectAttempt = 0;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (!hasOpenedOnce) {
+        var ok = await fetchSnapshot();
+        if (locked || stopped) return;
+        if (!ok) {
+          scheduleReconnect(true);
+          return;
+        }
+      }
+      connectWebSocket();
+    };
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('online', triggerImmediateReconnect);
+    }
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') {
+          triggerImmediateReconnect();
+        }
       });
     }
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
