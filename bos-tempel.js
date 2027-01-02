@@ -99,9 +99,11 @@
 
   function _hargaErrorMsg(hp){
     if(hp && hp.reason === 'currency_mismatch'){
-      return _t('td_err_currency_mismatch_tpl', 'Teks ada {found}, tapi toko ini {shop}.', {
+      var exCur = _normCurrencyGroup(hp.shop) === 'RP' ? 'Beras - 12000 - kg' : 'Beras - 12 - kg';
+      return _t('td_err_currency_mismatch_tpl', 'Mata uang {found} tidak cocok dengan toko ini yang {shop}. Ganti jadi {shop}. Contoh: {ex}', {
         found: hp.found,
         shop: hp.shop,
+        ex: exCur,
       });
     }
     if(hp && hp.reason === 'no_price'){
@@ -397,6 +399,46 @@
     return norm.split(/\s+-\s+|\s*-\s*/).map(function(p){ return p.trim(); });
   }
 
+  // Helper lentur bersama: belah pemisah umum (- – — | ; TAB :) tanpa merusak "Beras - - kg" atau angka negatif
+  function _splitFlexible(line){
+    var raw = String(line || '').trim();
+    if(!raw) return [];
+    var s = raw.replace(/\s*[–—]\s*/g, ' - ');
+    var hasStrong = /[|;:\t]/.test(s);
+    var hasSpacedDash = /\s-\s/.test(s) || /^-\s|\s-$/.test(s);
+    if(hasStrong || hasSpacedDash){
+      // Jaga pola kosong tengah seperti "Beras - - kg" atau "Beras | | kg"
+      var sep = '\u001F';
+      var norm = s.replace(/\s*[|;:\t]\s*/g, sep);
+      // Ubah " - " berulang agar "Beras - - kg" -> "Beras\u001F\u001Fkg"
+      var prev;
+      do{
+        prev = norm;
+        norm = norm.replace(/\s+-\s+-\s+/g, sep + sep);
+      }while(norm !== prev);
+      norm = norm.replace(/\s+-\s+/g, sep);
+      norm = norm.replace(/\s+-\s*$/g, sep);
+      norm = norm.replace(/^\s*-\s+/g, sep);
+      return norm.split(sep).map(function(p){ return p.trim(); });
+    }
+    if(/-/.test(s) && !/^-\s*\d/.test(s)){
+      return s.split(/\s*-\s*/).map(function(p){ return p.trim(); });
+    }
+    return [s];
+  }
+
+  // Helper lentur bersama: pecah "Rp 30.000/kg", "30.000 / kg", "30000 per kg", "RM 12.50/liter"
+  function _splitHargaPerSatuan(str){
+    var s = String(str || '').trim();
+    if(!s) return null;
+    var m = s.match(/^(.+?)\s*(?:\/|\bper\b)\s*([a-zA-Z]+)\.?$/i);
+    if(!m) return null;
+    var hargaRaw = m[1].trim();
+    var satuanRaw = m[2].trim();
+    if(!hargaRaw || !satuanRaw) return null;
+    return { hargaRaw: hargaRaw, satuanRaw: satuanRaw };
+  }
+
   function _getMenus(){
     return (typeof db !== 'undefined' && Array.isArray(db.menus)) ? db.menus : [];
   }
@@ -468,14 +510,20 @@
     var defaultDapur = dapurs.length ? (dapurs[0].n || dapurs[0].nama || '') : '';
     return lines.map(function(raw, idx){
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', data: null, action: 'create', existing: null };
-      var normLine = raw.replace(/\s*[–—]\s*/g, ' - ');
-      var dashIdx = normLine.lastIndexOf('-');
-      if(dashIdx < 0){
+      var parts = _splitFlexible(raw);
+      if(parts.length < 2){
         row.error = _t('td_err_no_price', 'Baris ini tidak ada harga');
         return row;
       }
-      var nama = normLine.slice(0, dashIdx).trim();
-      var hargaStr = normLine.slice(dashIdx + 1).trim();
+      if(parts.length > 2){
+        var midHasNum = parts.slice(1, -1).some(function(p){ return /\d/.test(p); });
+        if(midHasNum){
+          row.error = _t('td_err_format_ambigu', 'Baris ini ada terlalu banyak bagian, tidak jelas mana harga mana jumlah. Gabung jadi Nama - Harga - Satuan saja. Contoh: Beras - 12000 - kg');
+          return row;
+        }
+      }
+      var nama = parts.slice(0, -1).join(' - ').trim();
+      var hargaStr = String(parts[parts.length - 1] || '').trim();
       if(!nama){
         row.error = _t('td_err_nama_kosong', 'Nama wajib diisi');
         return row;
@@ -530,22 +578,40 @@
     var seen = {};
     return lines.map(function(raw, idx){
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', note: '', data: null };
-      var normLine = raw.replace(/\s*[–—]\s*/g, ' - ');
-      // Gunakan regex khusus agar "Beras - - kg" tetap menghasilkan bagian tengah kosong!
-      var parts = normLine.split(/\s*-\s*/).map(function(p){ return p.trim(); });
-      if(parts.length < 2 || parts.length > 3){
-        row.error = _t('td_err_format_bahan', 'Format salah. Gunakan: Nama Bahan - Jumlah - Satuan (atau Nama Bahan - Satuan)');
+      var parts = _splitFlexible(raw);
+      if(parts.length > 3){
+        row.error = _t('td_err_format_ambigu', 'Baris ini ada terlalu banyak bagian, tidak jelas mana harga mana jumlah. Gabung jadi Nama - Harga - Satuan saja. Contoh: Beras - 12000 - kg');
         return row;
       }
-      var nama = parts[0];
+      var nama = '';
       var stokRaw = '';
       var satuanRaw = '';
-      if(parts.length === 2){
-        // Beras - kg  (stok NULL)
-        stokRaw = '';
-        satuanRaw = parts[1];
+      if(parts.length === 1){
+        // Pola tanpa pemisah: "Telur 30 pcs"
+        var mOne = parts[0].match(/^(.+?)\s+([0-9]+(?:[.,][0-9]+)?)\s*([a-zA-Z]+)$/);
+        if(mOne && _isSatuanKnown(mOne[3])){
+          nama = mOne[1].trim();
+          stokRaw = mOne[2].trim();
+          satuanRaw = mOne[3].trim();
+        }else{
+          row.error = _t('td_err_format_bahan', 'Format salah. Gunakan: Nama Bahan - Jumlah - Satuan (atau Nama Bahan - Satuan)');
+          return row;
+        }
+      }else if(parts.length === 2){
+        nama = parts[0];
+        var mTwo = String(parts[1] || '').match(/^([0-9]+(?:[.,][0-9]+)?)\s*([a-zA-Z]+)$/);
+        if(mTwo){
+          // Beras — 5 kg | Gula - 5 kg | Ayam: 2 kg
+          stokRaw = mTwo[1].trim();
+          satuanRaw = mTwo[2].trim();
+        }else{
+          // Beras - kg  (stok NULL)
+          stokRaw = '';
+          satuanRaw = parts[1];
+        }
       }else{
         // Beras - 5 - kg  atau  Beras - - kg
+        nama = parts[0];
         stokRaw = parts[1];
         satuanRaw = parts[2];
       }
@@ -629,18 +695,36 @@
     var seen = {};
     return lines.map(function(raw, idx){
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', note: '', data: null };
-      var parts = _splitByDash(raw);
-      if(parts.length < 3){
-        if(parts.length === 2){
+      var parts = _splitFlexible(raw);
+      var nama = '';
+      var hargaRaw = '';
+      var satuanRaw = '';
+      if(parts.length > 3){
+        row.error = _t('td_err_format_ambigu', 'Baris ini ada terlalu banyak bagian, tidak jelas mana harga mana jumlah. Gabung jadi Nama - Harga - Satuan saja. Contoh: Beras - 12000 - kg');
+        return row;
+      }
+      if(parts.length === 3){
+        nama = parts[0];
+        hargaRaw = parts[1];
+        satuanRaw = parts[2];
+      }else if(parts.length === 2){
+        var sp = _splitHargaPerSatuan(parts[1]);
+        if(sp){
+          nama = parts[0];
+          hargaRaw = sp.hargaRaw;
+          satuanRaw = sp.satuanRaw;
+        }else{
           row.error = _t('td_err_format_harga_modal', 'Format salah. Gunakan: Nama Bahan - Harga - Satuan');
+          return row;
+        }
+      }else{
+        if(/\d/.test(raw)){
+          row.error = _t('td_err_pemisah_harga_modal', 'Format pemisah salah. Gunakan - atau — atau : atau |. Contoh: Beras - 12000 - kg');
         }else{
           row.error = _t('td_err_no_price', 'Baris ini tidak ada harga');
         }
         return row;
       }
-      var nama = parts[0];
-      var hargaRaw = parts[1];
-      var satuanRaw = parts[2];
       if(!nama){
         row.error = _t('td_err_nama_kosong', 'Nama wajib diisi');
         return row;
@@ -731,13 +815,16 @@
     var seenMenu = {};
     return lines.map(function(raw, idx){
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', data: null };
-      var colonIdx = raw.indexOf(':');
-      if(colonIdx < 0){
+      var sepIdx = raw.indexOf(':');
+      if(sepIdx < 0){
+        sepIdx = raw.search(/[–—]/);
+      }
+      if(sepIdx < 0){
         row.error = _t('td_err_format_varian', 'Format salah. Gunakan: Nama Menu: Varian +Harga, ...');
         return row;
       }
-      var menuNama = raw.slice(0, colonIdx).trim();
-      var rhs = raw.slice(colonIdx + 1).trim();
+      var menuNama = raw.slice(0, sepIdx).trim();
+      var rhs = raw.slice(sepIdx + 1).trim();
       if(!menuNama){
         row.error = _t('td_err_nama_kosong', 'Nama wajib diisi');
         return row;
@@ -908,13 +995,16 @@
     var seenMenu = {};
     return lines.map(function(raw, idx){
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', note: '', data: null, needConvert: false, convertChecked: _state.autoTukarResep };
-      var colonIdx = raw.indexOf(':');
-      if(colonIdx < 0){
+      var sepIdx = raw.indexOf(':');
+      if(sepIdx < 0){
+        sepIdx = raw.search(/[–—]/);
+      }
+      if(sepIdx < 0){
         row.error = _t('td_err_format_resep', 'Format salah. Gunakan: Nama Menu: Bahan Jumlah Satuan, ...');
         return row;
       }
-      var menuNama = raw.slice(0, colonIdx).trim();
-      var rhs = raw.slice(colonIdx + 1).trim();
+      var menuNama = raw.slice(0, sepIdx).trim();
+      var rhs = raw.slice(sepIdx + 1).trim();
       if(!menuNama || !rhs){
         row.error = _t('td_err_format_resep', 'Format salah. Gunakan: Nama Menu: Bahan Jumlah Satuan, ...');
         return row;
@@ -928,7 +1018,7 @@
         row.error = _t('td_err_menu_kembar_input', 'Nama menu kembar di daftar tempel');
         return row;
       }
-      var segs = rhs.split(',').map(function(s){ return s.trim(); }).filter(Boolean);
+      var segs = rhs.split(/[,;]/).map(function(s){ return s.trim(); }).filter(Boolean);
       if(!segs.length){
         row.error = _t('td_err_format_resep', 'Format salah. Gunakan: Nama Menu: Bahan Jumlah Satuan, ...');
         return row;
@@ -939,14 +1029,34 @@
       var missingSeen = {};
       for(var i = 0; i < segs.length; i++){
         var seg = segs[i];
-        var m = seg.match(/^(.+?)\s+([0-9]+(?:[.,][0-9]+)?)\s+([a-zA-Z]+)$/);
-        if(!m){
+        var bNama = '';
+        var qtyRawS = '';
+        var satRaw = '';
+        var m = seg.match(/^(.+?)\s+([0-9]+(?:[.,][0-9]+)?)\s*([a-zA-Z]+)$/);
+        if(m){
+          bNama = m[1].trim();
+          qtyRawS = m[2].trim();
+          satRaw = m[3].trim();
+        }else{
+          var segParts = _splitFlexible(seg);
+          if(segParts.length === 3){
+            bNama = segParts[0];
+            qtyRawS = segParts[1];
+            satRaw = segParts[2];
+          }else if(segParts.length === 2){
+            var sm2 = String(segParts[1] || '').match(/^([0-9]+(?:[.,][0-9]+)?)\s*([a-zA-Z]+)$/);
+            if(sm2){
+              bNama = segParts[0];
+              qtyRawS = sm2[1].trim();
+              satRaw = sm2[2].trim();
+            }
+          }
+        }
+        if(!bNama || !qtyRawS || !satRaw){
           row.error = _t('td_err_format_resep', 'Format salah. Gunakan: Nama Menu: Bahan Jumlah Satuan, ...') + ' (' + seg + ')';
           return row;
         }
-        var bNama = m[1].trim();
-        var qty = _parseAngkaQty(m[2]);
-        var satRaw = m[3].trim();
+        var qty = _parseAngkaQty(qtyRawS);
         if(!Number.isFinite(qty) || qty <= 0){
           row.error = _t('td_err_qty_invalid', 'Jumlah harus lebih dari 0') + ': ' + bNama;
           return row;
@@ -1012,14 +1122,36 @@
     bahanList.forEach(function(b){ byName[_normName(b.nama)] = b; });
     return lines.map(function(raw, idx){
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', note: '', data: null };
-      var parts = _splitByDash(raw);
-      if(parts.length !== 3){
+      var parts = _splitFlexible(raw);
+      var nama = '';
+      var qtyPart = '';
+      var totalPart = '';
+      if(parts.length > 3){
+        row.error = _t('td_err_format_ambigu', 'Baris ini ada terlalu banyak bagian, tidak jelas mana harga mana jumlah. Gabung jadi Nama - Harga - Satuan saja. Contoh: Beras - 12000 - kg');
+        return row;
+      }
+      if(parts.length === 3){
+        nama = parts[0];
+        qtyPart = parts[1];
+        totalPart = parts[2];
+      }else if(parts.length === 2){
+        // Pola baru Nota: "Beras — Rp 120.000 / 10 kg" atau "Beras - 120000 / 10 kg"
+        var slashParts = String(parts[1] || '').split(/\s*(?:\/|\bper\b)\s*/i).map(function(p){ return p.trim(); }).filter(Boolean);
+        if(slashParts.length === 2 && /^[0-9]+(?:[.,][0-9]+)?\s*[a-zA-Z]+$/.test(slashParts[1])){
+          nama = parts[0];
+          totalPart = slashParts[0];
+          qtyPart = slashParts[1];
+        }else if(slashParts.length > 2){
+          row.error = _t('td_err_format_ambigu', 'Baris ini ada terlalu banyak bagian, tidak jelas mana harga mana jumlah. Gabung jadi Nama - Harga - Satuan saja. Contoh: Beras - 12000 - kg');
+          return row;
+        }else{
+          row.error = _t('td_err_format_pembelian', 'Format salah. Gunakan: Nama Bahan - Jumlah Satuan - Total Harga');
+          return row;
+        }
+      }else{
         row.error = _t('td_err_format_pembelian', 'Format salah. Gunakan: Nama Bahan - Jumlah Satuan - Total Harga');
         return row;
       }
-      var nama = parts[0];
-      var qtyPart = parts[1];
-      var totalPart = parts[2];
       if(!nama){
         row.error = _t('td_err_nama_kosong', 'Nama wajib diisi');
         return row;
@@ -1125,14 +1257,17 @@
     (kand.menus || []).forEach(function(m){ menuByName[_normName(m.nama)] = m; });
     return lines.map(function(raw, idx){
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', note: '', data: null };
-      var normLine = raw.replace(/\s*[–—]\s*/g, ' - ');
-      var dashIdx = normLine.lastIndexOf('-');
-      if(dashIdx < 0){
+      var parts = _splitFlexible(raw);
+      if(parts.length > 2){
+        row.error = _t('td_err_format_ambigu', 'Baris ini ada terlalu banyak bagian, tidak jelas mana harga mana jumlah. Gabung jadi Nama - Harga - Satuan saja. Contoh: Beras - 12000 - kg');
+        return row;
+      }
+      if(parts.length < 2){
         row.error = _t('td_err_format_opname', 'Format salah. Gunakan: Nama Bahan/Menu - Jumlah Satuan');
         return row;
       }
-      var nama = normLine.slice(0, dashIdx).trim();
-      var rhs = normLine.slice(dashIdx + 1).trim();
+      var nama = parts[0];
+      var rhs = parts[1];
       if(!nama){
         row.error = _t('td_err_nama_kosong', 'Nama wajib diisi');
         return row;
