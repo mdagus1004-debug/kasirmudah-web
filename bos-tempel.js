@@ -28,6 +28,13 @@
     previewedByTab: {},
   };
 
+  var _treeState = {
+    selectedMenuId: '',
+    showAll: false,
+    rincianByMenu: {},
+    loadingIds: {},
+  };
+
   var _notaState = {
     rows: [],
     allowNew: true,
@@ -2050,15 +2057,15 @@
     if(msg){ msg.textContent = ''; msg.className = 'muted'; }
     _renderTabs();
     _renderMetaText();
-    if(_state.jenis === 'bahan' || _state.jenis === 'harga_modal' || _state.jenis === 'resep' || _state.jenis === 'varian'){
-      await _ensureStokDataReady();
-    }
+    await _ensureStokDataReady();
+    _renderTree();
     if(_state.previewedByTab && _state.previewedByTab[nextJenis] && ta && ta.value.trim()){
       _state.rows = _parseCurrentJenis(ta.value);
       _state.previewed = true;
     }
     _renderPreview();
     modal.classList.add('open');
+    _loadVisibleTreeRecipes();
   }
 
   function tutupModalTempelDaftar(){
@@ -2518,6 +2525,8 @@
       if((_state.jenis === 'bahan' || _state.jenis === 'harga_modal' || _state.jenis === 'resep') && typeof window.muatRuangStok === 'function'){
         try{ await window.muatRuangStok(); }catch(_){}
       }
+      _renderTree();
+      _loadVisibleTreeRecipes(true);
 
       var remainingRows = redRows.concat(failedRows).sort(function(a, b){ return (a.no || 0) - (b.no || 0); });
       var summaryText = '';
@@ -2779,9 +2788,292 @@
     _renderPreviewOpname();
   }
 
+  // ========== 9. POHON READ-ONLY (TAHAP 2): MENU -> KATEGORI + VARIAN BERBAYAR + RESEP -> BAHAN + HARGA BELI; MEJA TERPISAH ==========
+
+  function _getTreeRincianForMenu(menu){
+    if(!menu) return [];
+    var mid = menu.id || '';
+    if(mid && Array.isArray(_treeState.rincianByMenu[mid])) return _treeState.rincianByMenu[mid];
+    if(typeof window !== 'undefined' && window.__tdRincianByMenu && mid && Array.isArray(window.__tdRincianByMenu[mid])){
+      return window.__tdRincianByMenu[mid];
+    }
+    if(Array.isArray(menu.rincian)) return menu.rincian;
+    return [];
+  }
+
+  function _getDedupedTreeMenus(){
+    var rawMenus = _getMenus();
+    var seen = {};
+    var out = [];
+    for(var i = 0; i < rawMenus.length; i++){
+      var m = rawMenus[i];
+      if(!m) continue;
+      var nama = String(m.n || m.nama || '').trim();
+      var key = _normName(nama) || String(m.id || i);
+      if(seen[key]) continue;
+      seen[key] = true;
+      out.push(m);
+    }
+    // Menu terbaru tampil paling atas supaya yang baru disimpan langsung terlihat
+    out.sort(function(a, b){
+      var ta = String(a.created_at || a.updated_at || a.$createdAt || '');
+      var tb = String(b.created_at || b.updated_at || b.$createdAt || '');
+      if(ta && tb && ta !== tb) return tb.localeCompare(ta);
+      return 0;
+    });
+    return out;
+  }
+
+  function _getDedupedTreeBahan(){
+    var raw = _getBahan();
+    var seen = {};
+    var out = [];
+    for(var i = 0; i < raw.length; i++){
+      var b = raw[i];
+      if(!b) continue;
+      var key = _normName(b.nama);
+      if(!key || seen[key]) continue;
+      seen[key] = true;
+      out.push(b);
+    }
+    return out;
+  }
+
+  function _getDedupedTreeMejas(){
+    var raw = _getMejas();
+    var seen = {};
+    var out = [];
+    for(var i = 0; i < raw.length; i++){
+      var mj = raw[i];
+      if(!mj) continue;
+      var nama = String(mj.n || mj.nama || '').trim();
+      var key = _normName(nama);
+      if(!key || seen[key]) continue;
+      seen[key] = true;
+      out.push(mj);
+    }
+    return out;
+  }
+
+  function _isMejaUsed(mejaNama){
+    var target = _normName(mejaNama);
+    if(!target) return false;
+    var orders = (typeof db !== 'undefined' && Array.isArray(db.orders)) ? db.orders : [];
+    for(var i = 0; i < orders.length; i++){
+      var o = orders[i];
+      if(!o) continue;
+      var st = String(o.status || '').trim().toLowerCase();
+      if(st === 'selesai' || st === 'batal' || st === 'dibatalkan' || st === 'cancelled' || st === 'done' || st === 'paid') continue;
+      if(_normName(o.meja || o.meja_nama || '') === target) return true;
+    }
+    return false;
+  }
+
+  function _renderTree(){
+    var titleEl = document.getElementById('tdTreeTitle');
+    var helpEl = document.getElementById('tdTreeHelp');
+    var listEl = document.getElementById('tdTreeList');
+    var moreEl = document.getElementById('tdTreeMoreWrap');
+    var sharedEl = document.getElementById('tdTreeSharedWrap');
+    var tblTitleEl = document.getElementById('tdTreeTablesTitle');
+    var tblListEl = document.getElementById('tdTreeTablesList');
+    if(!listEl) return;
+
+    if(titleEl) titleEl.textContent = _t('td_tree_title', 'Struktur Menu & Resep - Terhubung');
+    if(helpEl) helpEl.textContent = _t('td_tree_help', 'Pilih Menu untuk sorot. Bahan yang dipakai banyak Menu tetap 1 kali di daftar Bahan.');
+    if(tblTitleEl) tblTitleEl.textContent = _t('td_tree_tables_title', 'Meja - Untuk Order, Tidak Masuk Pohon');
+
+    var kode = _kode();
+    var allMenus = _getDedupedTreeMenus();
+    var allBahan = _getDedupedTreeBahan();
+    var bahanById = {};
+    var bahanByName = {};
+    allBahan.forEach(function(b){
+      if(b.id) bahanById[b.id] = b;
+      var bk = _normName(b.nama);
+      if(bk) bahanByName[bk] = b;
+    });
+
+    var vMap = (typeof window !== 'undefined' && typeof window.getMenuVarianMap === 'function')
+      ? (window.getMenuVarianMap(kode) || {})
+      : {};
+
+    // Hitung pemakaian lintas Menu untuk setiap Bahan (supaya Bos tahu Bahan tetap 1 kali)
+    var bahanUseCount = {};
+    allMenus.forEach(function(m){
+      var rinc = _getTreeRincianForMenu(m);
+      var seenInMenu = {};
+      rinc.forEach(function(r){
+        var bObj = (r.bahan_id && bahanById[r.bahan_id]) || bahanByName[_normName(r.bahan_nama || r.nama || '')];
+        var bKey = bObj ? _normName(bObj.nama) : _normName(r.bahan_nama || r.nama || '');
+        if(!bKey || seenInMenu[bKey]) return;
+        seenInMenu[bKey] = true;
+        bahanUseCount[bKey] = (bahanUseCount[bKey] || 0) + 1;
+      });
+    });
+
+    if(!allMenus.length){
+      listEl.innerHTML = '<p class="muted" style="margin:0;font-size:12px">'
+        + _esc(_t('td_tree_empty', 'Belum ada Menu. Tempel Menu di bawah dulu.')) + '</p>';
+      if(moreEl) moreEl.innerHTML = '';
+    }else{
+      var TREE_LIMIT = 10;
+      var isCompact = allMenus.length > TREE_LIMIT && !_treeState.showAll;
+      var visibleMenus = isCompact ? allMenus.slice(0, TREE_LIMIT) : allMenus;
+      var hiddenCnt = isCompact ? (allMenus.length - TREE_LIMIT) : 0;
+
+      var lblKat = _t('td_tree_kategori', 'Kategori');
+      var lblVar = _t('td_tree_varian', 'Varian Berbayar');
+      var lblRes = _t('td_tree_resep', 'Resep');
+      var lblBhn = _t('td_tree_bahan', 'Bahan');
+      var lblHrg = _t('td_tree_harga_beli', 'Harga Beli');
+      var lblNone = _t('td_tree_belum_ada', 'Belum ada');
+      var lblDefKat = _t('td_tree_kat_makanan', 'Makanan');
+      var lblSel = _t('td_tree_selected', 'Sedang dilihat');
+
+      listEl.innerHTML = visibleMenus.map(function(m){
+        var mid = String(m.id || '');
+        var mNama = String(m.n || m.nama || '').trim();
+        var mHarga = m.h !== undefined ? m.h : m.harga;
+        var mKat = String(m.kategori || m.kat || '').trim() || lblDefKat;
+        var isSel = Boolean(_treeState.selectedMenuId && _treeState.selectedMenuId === mid);
+
+        // Varian hanya yang berbayar (> 0); yang gratis (+0) tidak ditampilkan di pohon
+        var rawVars = Array.isArray(vMap[mid]) ? vMap[mid] : (Array.isArray(m.varians) ? m.varians : []);
+        var paidVars = rawVars.filter(function(v){ return v && Number(v.tambah) > 0; });
+        var varTxt = paidVars.length
+          ? paidVars.map(function(v){ return _esc(v.nama) + ' +' + _esc(_fm(v.tambah)); }).join(', ')
+          : '<span class="muted">' + _esc(lblNone) + '</span>';
+
+        var rinc = _getTreeRincianForMenu(m);
+        var resNames = [];
+        var bahanLines = [];
+        rinc.forEach(function(r){
+          var bObj = (r.bahan_id && bahanById[r.bahan_id]) || bahanByName[_normName(r.bahan_nama || r.nama || '')];
+          var bNama = bObj ? bObj.nama : String(r.bahan_nama || r.nama || '').trim();
+          if(!bNama) return;
+          resNames.push(bNama);
+          var hbVal = bObj && bObj.harga_beli !== null && bObj.harga_beli !== undefined && Number(bObj.harga_beli) > 0
+            ? _fm(bObj.harga_beli) + (bObj.satuan ? '/' + _satuanLabel(bObj.satuan) : '')
+            : lblNone;
+          bahanLines.push(
+            '<div style="padding-left:16px;font-size:11.5px;color:#334155">└── '
+            + _esc(lblBhn) + ': <b>' + _esc(bNama) + '</b> — '
+            + _esc(lblHrg) + ': ' + _esc(hbVal) + '</div>'
+          );
+        });
+        var resTxt = resNames.length
+          ? _esc(resNames.join(', '))
+          : '<span class="muted">' + _esc(lblNone) + '</span>';
+
+        return '<button type="button" class="td-tree-card' + (isSel ? ' is-selected' : '') + '" onclick="pilihMenuPohonTempel(\'' + _esc(mid).replace(/'/g, '&#39;') + '\')">'
+          + '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">'
+          + '<b style="font-size:13px">' + _esc(mNama) + ' — ' + _esc(_fm(mHarga)) + '</b>'
+          + (isSel ? '<span class="tag siap" style="font-size:10px">' + _esc(lblSel) + '</span>' : '')
+          + '</div>'
+          + '<div style="margin-top:4px;font-size:11.5px;color:#475569">├── ' + _esc(lblKat) + ': ' + _esc(mKat) + '</div>'
+          + '<div style="font-size:11.5px;color:#0f172a">├── ' + _esc(lblVar) + ': ' + varTxt + '</div>'
+          + '<div style="font-size:11.5px;color:#0f172a">└── ' + _esc(lblRes) + ': ' + resTxt + '</div>'
+          + bahanLines.join('')
+          + '</button>';
+      }).join('');
+
+      if(moreEl){
+        if(isCompact && hiddenCnt > 0){
+          moreEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:6px;border-top:1px solid var(--line-soft)">'
+            + '<small class="muted" style="font-weight:700">' + _esc(_t('td_tree_more_tpl', 'dan {n} Menu lagi', { n: hiddenCnt })) + '</small>'
+            + '<button type="button" class="btn-ghost" id="tdTreeBtnLihatSemua" style="min-height:28px;padding:3px 10px;font-size:12px" onclick="tampilkanSemuaPohonTempel()">'
+            + _esc(_t('td_btn_lihat_semua', 'Lihat semua'))
+            + '</button></div>';
+        }else{
+          moreEl.innerHTML = '';
+        }
+      }
+    }
+
+    if(sharedEl){
+      if(allBahan.length){
+        var bChips = allBahan.map(function(b){
+          var cnt = bahanUseCount[_normName(b.nama)] || 0;
+          var hb = (b.harga_beli !== null && b.harga_beli !== undefined && Number(b.harga_beli) > 0)
+            ? ' • ' + _fm(b.harga_beli) + (b.satuan ? '/' + _satuanLabel(b.satuan) : '')
+            : '';
+          var useTxt = cnt > 0 ? ' (' + _t('td_tree_dipakai_tpl', 'dipakai {n} Menu', { n: cnt }) + ')' : '';
+          return '<span class="tag" style="background:#fff;border:1px solid var(--line-soft);font-size:11px">'
+            + _esc(b.nama) + _esc(hb) + _esc(useTxt) + '</span>';
+        }).join(' ');
+        sharedEl.innerHTML = '<div style="padding-top:6px;border-top:1px solid var(--line-soft)">'
+          + '<small class="muted" style="display:block;font-weight:700;margin-bottom:4px">'
+          + _esc(_t('td_tree_shared_lbl', 'Daftar Bahan (1 kali)')) + ' (' + allBahan.length + ')</small>'
+          + '<div style="display:flex;gap:5px;flex-wrap:wrap">' + bChips + '</div></div>';
+      }else{
+        sharedEl.innerHTML = '';
+      }
+    }
+
+    if(tblListEl){
+      var allMejas = _getDedupedTreeMejas();
+      if(!allMejas.length){
+        tblListEl.innerHTML = '<small class="muted">' + _esc(_t('td_tree_tables_empty', 'Belum ada Meja.')) + '</small>';
+      }else{
+        var lblUsed = _t('td_tree_table_used', 'Dipakai');
+        var lblFree = _t('td_tree_table_free', 'Kosong');
+        tblListEl.innerHTML = allMejas.map(function(mj){
+          var mNama = String(mj.n || mj.nama || '').trim();
+          var used = _isMejaUsed(mNama);
+          var bg = used ? '#fef3c7' : '#f0fdf4';
+          var fg = used ? '#92400e' : '#166534';
+          return '<span class="tag" style="background:' + bg + ';color:' + fg + ';font-size:11.5px">'
+            + _esc(mNama) + ' • ' + _esc(used ? lblUsed : lblFree) + '</span>';
+        }).join('');
+      }
+    }
+  }
+
+  async function _loadVisibleTreeRecipes(force){
+    var kode = _kode();
+    if(!kode || typeof apiPost !== 'function') return;
+    var allMenus = _getDedupedTreeMenus();
+    var target = _treeState.showAll ? allMenus : allMenus.slice(0, 10);
+    var toFetch = target.filter(function(m){
+      var mid = m && m.id;
+      if(!mid) return false;
+      if(!force && Array.isArray(_treeState.rincianByMenu[mid])) return false;
+      if(_treeState.loadingIds[mid]) return false;
+      return true;
+    });
+    if(!toFetch.length) return;
+    var changed = false;
+    await Promise.all(toFetch.map(async function(m){
+      _treeState.loadingIds[m.id] = true;
+      try{
+        var res = await apiPost('/api/rincian/list', { kode_warung: kode, menu_id: m.id });
+        if(res && Array.isArray(res.rows)){
+          _treeState.rincianByMenu[m.id] = res.rows;
+          changed = true;
+        }
+      }catch(_){}
+      delete _treeState.loadingIds[m.id];
+    }));
+    if(changed) _renderTree();
+  }
+
+  function pilihMenuPohonTempel(menuId){
+    var id = String(menuId || '');
+    _treeState.selectedMenuId = (_treeState.selectedMenuId === id) ? '' : id;
+    _renderTree();
+  }
+
+  function tampilkanSemuaPohonTempel(){
+    _treeState.showAll = true;
+    _renderTree();
+    _loadVisibleTreeRecipes(false);
+  }
+
   function refreshBahasaTempelDaftar(){
     _renderTabs();
     _renderMetaText();
+    _renderTree();
     if(_state.previewed){
       var ta = document.getElementById('tdInputArea');
       if(ta && ta.value.trim()){
@@ -2830,6 +3122,9 @@
     window.tampilkanSemuaPratinjauTempel = tampilkanSemuaPratinjauTempel;
     window.pakaiItemSudahAdaTempel = pakaiItemSudahAdaTempel;
     window.ubahHargaBahanSudahAdaTempel = ubahHargaBahanSudahAdaTempel;
+    window.pilihMenuPohonTempel = pilihMenuPohonTempel;
+    window.tampilkanSemuaPohonTempel = tampilkanSemuaPohonTempel;
+    window.renderPohonTempelDaftar = _renderTree;
     // Ekspor helper parser untuk uji otomatis
     window._tdParsers = {
       parseHargaTempel: parseHargaTempel,

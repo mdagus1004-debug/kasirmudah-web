@@ -3535,6 +3535,27 @@ window.kmMuatSetelahBahasa(['bos.js?v=14.6', 'bos-tempel.js?v=1.0', 'panduan-per
       <button type="button" class="btn-ghost bos-btn-32" id="tdBtnTutup" style="padding:4px 10px" onclick="tutupModalTempelDaftar()" data-i18n="td_btn_tutup">Tutup</button>
     </div>
     <div id="tdActiveShopBanner" style="margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#fef3c7;border:1.5px solid #f59e0b;color:#78350f;font-size:14px;font-weight:800;letter-spacing:0.1px">Sedang mengisi: -</div>
+    <style>
+      .td-tree-grid{display:grid;grid-template-columns:1fr;gap:8px}
+      @media(min-width:720px){.td-tree-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+      .td-tree-card{border:1px solid var(--line-soft);border-radius:10px;padding:9px 10px;background:#fff;cursor:pointer;text-align:left;transition:border-color .15s,background .15s}
+      .td-tree-card.is-selected{border-color:#0f766e;background:#f0fdfa}
+    </style>
+    <div id="tdTreeSection" style="margin:0 0 10px;padding:10px;border-radius:10px;border:1px solid var(--line-soft);background:var(--surface-subtle,#f8fafc)">
+      <h4 id="tdTreeTitle" style="margin:0 0 4px;font-size:13.5px" data-i18n="td_tree_title">Struktur Menu &amp; Resep - Terhubung</h4>
+      <p id="tdTreeHelp" class="muted" style="margin:0 0 8px;font-size:11.5px;line-height:1.4" data-i18n="td_tree_help">Pilih Menu untuk sorot. Bahan yang dipakai banyak Menu tetap 1 kali di daftar Bahan.</p>
+      <div id="tdTreeList" class="td-tree-grid">
+        <p class="muted" style="margin:0;font-size:12px" data-i18n="td_tree_empty">Belum ada Menu. Tempel Menu di bawah dulu.</p>
+      </div>
+      <div id="tdTreeMoreWrap"></div>
+      <div id="tdTreeSharedWrap" style="margin-top:8px"></div>
+    </div>
+    <div id="tdTreeTablesBox" style="margin:0 0 12px;padding:9px 10px;border-radius:10px;border:1px dashed var(--line-soft);background:#fff">
+      <h4 id="tdTreeTablesTitle" style="margin:0 0 6px;font-size:12.5px" data-i18n="td_tree_tables_title">Meja - Untuk Order, Tidak Masuk Pohon</h4>
+      <div id="tdTreeTablesList" style="display:flex;gap:6px;flex-wrap:wrap">
+        <small class="muted" data-i18n="td_tree_tables_empty">Belum ada Meja.</small>
+      </div>
+    </div>
     <div id="tdTabsWrap" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
     <div style="border:1px solid var(--line-soft);border-radius:10px;padding:10px;background:var(--surface-subtle,#f8fafc);margin-bottom:10px">
       <p id="tdFormatHint" style="margin:0 0 6px;font-size:12.5px;line-height:1.45;white-space:pre-line"></p>
