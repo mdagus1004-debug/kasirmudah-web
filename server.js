@@ -105,6 +105,10 @@ function createD1Database(schemaPath) {
         throw err;
       }
     },
+    async exec(sql) {
+      sqlite.exec(String(sql || ''));
+      return { count: 0, duration: 0 };
+    },
   };
 }
 

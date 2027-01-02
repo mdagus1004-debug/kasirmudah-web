@@ -783,7 +783,10 @@
   }
   function formatTierLabelAdmin(tier, kodeOverride){
     var s = String(tier || '').trim().toUpperCase();
-    if(s === 'TRIAL') return 'Trial';
+    if(s === 'TRIAL'){
+      var trialLbl = (typeof T === 'function') ? T('bos_tier_trial') : 'bos_tier_trial';
+      return (trialLbl && trialLbl !== 'bos_tier_trial') ? trialLbl : 'Trial';
+    }
     var rm = 29;
     var nama = 'Starter';
     if(s === 'RM 99' || s === 'PRO'){ rm = 99; nama = 'Pro'; }

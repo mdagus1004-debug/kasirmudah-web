@@ -447,14 +447,20 @@ let today = window.tanggalLisensiHariIni ? window.tanggalLisensiHariIni(LISENSI.
 return String(LISENSI.sampai_tanggal) < today;
 }catch(_){ return false; }
 }
+function formatLabelPaketBarAtas(tierRaw, kodeOverride){
+let t = String(tierRaw || 'RM 29').trim().toUpperCase();
+if(t === 'TRIAL') return TT('bos_tier_trial', 'Trial');
+let lbl = (typeof window.formatTierLabelAdmin === 'function')
+  ? window.formatTierLabelAdmin(t, kodeOverride)
+  : (t === 'RM 99' || t === 'PRO' ? 'Pro' : (t === 'RM 59' || t === 'BUSINESS' ? 'Business' : 'Starter'));
+return String(lbl || '').replace(/\bRp(?=\d)/g, 'Rp ');
+}
 function updateBosTierBadge(tierAktif){
 try{
-let t = String(tierAktif || 'RM 29').toUpperCase();
+let t = String(tierAktif || 'RM 29').trim().toUpperCase();
 let chip = document.querySelector('.pos-role-chip');
 if(chip){
-chip.textContent = (typeof window.formatTierLabelAdmin === 'function')
-  ? window.formatTierLabelAdmin(t, KODE)
-  : (t === 'TRIAL' ? 'Trial' : t);
+chip.textContent = formatLabelPaketBarAtas(t, KODE);
 chip.id = 'bosHeaderTierBadge';
 if(t === 'TRIAL'){
 chip.style.background = '#fef3c7';
@@ -473,11 +479,10 @@ if(sisa === null || isSetupBranch()){
 masaEl.hidden = true;
 masaEl.textContent = '';
 }else{
-let tLabel = (t === 'TRIAL') ? 'Trial' : t;
 let sisaTxt = sisa < 0
   ? TT('bos_masa_habis', 'Habis')
   : TT('bos_masa_sisa_hari', 'Sisa {n} hari').replace('{n}', String(sisa));
-masaEl.textContent = tLabel + ' • ' + sisaTxt;
+masaEl.textContent = sisaTxt;
 masaEl.href = 'perpanjang.html' + (KODE ? ('?kode=' + encodeURIComponent(KODE)) : '');
 if(masaEl.classList){
 masaEl.classList.remove('is-soft-warn', 'is-urgent');
@@ -1128,9 +1133,11 @@ else if(tanggalDipilih) await muatOrdersLaporanBos(tanggalDipilih, tanggalDipili
 }
 loadedOnceBos = true;
 snapshotAtBos = Date.now();
-let tierLbl = (LISENSI && LISENSI.tier) ? (' • <span id="bosTierBadge" style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;' + (LISENSI.tier === 'TRIAL' ? 'background:#fef3c7;color:#92400e' : 'background:#eef2ff;color:#3730a3') + '">' + esc(LISENSI.tier) + (LISENSI.tier === 'TRIAL' ? '' : ' (' + esc(LISENSI.periode === 'tahunan' ? TT('bos_periode_tahunan','Tahunan') : TT('bos_periode_bulanan','Bulanan')) + ')') + '</span>') : '';
+let tierNormBar = (LISENSI && LISENSI.tier) ? String(LISENSI.tier).trim().toUpperCase() : '';
+let tierNamaBar = tierNormBar ? formatLabelPaketBarAtas(tierNormBar, KODE) : '';
+let tierLbl = tierNamaBar ? (' • <span id="bosTierBadge" style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;' + (tierNormBar === 'TRIAL' ? 'background:#fef3c7;color:#92400e' : 'background:#eef2ff;color:#3730a3') + '">' + esc(tierNamaBar) + (tierNormBar === 'TRIAL' ? '' : ' (' + esc(LISENSI.periode === 'tahunan' ? TT('bos_periode_tahunan','Tahunan') : TT('bos_periode_bulanan','Bulanan')) + ')') + '</span>') : '';
 let skEl = document.getElementById('statusKonek');
-if(skEl) skEl.innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + tierLbl + ' • ' + TT('bos_pesanan_2_hari','Pesanan (2 hari): ') + db.orders.length + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
+if(skEl) skEl.innerHTML = esc(TT('bos_status_label','Status')) + ': <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + tierLbl + ' • ' + TT('bos_pesanan_2_hari','Pesanan (2 hari): ') + db.orders.length + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
 let luEl = document.getElementById('lastUpdate');
 if(luEl) luEl.innerText = TT('bos_data_per','Data per') + ' ' + formatWaktuBos(snapshotAtBos) + ' • ' + TT('menu_v_label','Menu v') + versiMenuBos;
 renderCacheStatusBos();
