@@ -2411,7 +2411,53 @@
       td_meta_prompt_meja:'Convert this table list into plain text, one table name per line.\nExample:\nTable 1\nTable 2\nVIP 1\nNo numbering, no extra explanation.',
       td_meta_prompt_varian:'Convert this menu variant or topping list into plain text, one menu per line, exact format:\nMenu Name: Variant +ExtraPrice, Variant +ExtraPrice\nExample:\nNasi Goreng: Spicy +0, Jumbo +5000, Extra Egg +4000\nIced Tea: Less Sugar +0, Jumbo +3000\nNo numbering, no extra explanation.',
       td_meta_prompt_pembelian:'Convert this purchase receipt into plain text, one item per line, exact format:\nIngredient Name - Qty Unit - TotalPrice\nExample:\nBeras - 10 kg - 120000\nTelur - 2 kg - 56000\nNo numbering, no extra explanation.',
-      td_meta_prompt_opname:'Convert this remaining stock report into plain text, one item per line, exact format:\nIngredient/Menu Name - Qty Unit\nExample:\nBeras - 3.5 kg\nTelur - 40 pcs\nAyam - 2 kg\nNo numbering, no extra explanation.'
+      td_meta_prompt_opname:'Convert this remaining stock report into plain text, one item per line, exact format:\nIngredient/Menu Name - Qty Unit\nExample:\nBeras - 3.5 kg\nTelur - 40 pcs\nAyam - 2 kg\nNo numbering, no extra explanation.',
+
+      // 1-page guide per role (Group 2 Item 5)
+      pp_btn_cara_pakai:'How to Use',
+      pp_aria_cara_pakai:'Open how-to-use guide',
+      pp_tutup:'Close',
+      pp_paham:'I Understand',
+      pp_lanjut:'Next ›',
+      pp_ulang:'Restart',
+      pp_selesai_judul:'Done! All 3 steps completed.',
+      pp_selesai_desc:'You can reopen this guide anytime using the (?) How to Use button at the top.',
+      pp_hint_berkedip:'Tap the blinking button',
+      pp_hint_tidak_ada:'The button for this step is not visible on screen right now. Tap Next to move to the next step.',
+      pp_badge_langkah:'Step {cur}/{total}',
+      pp_sub_umum:'3 quick steps. Follow the real button blinking in yellow.',
+
+      pp_kasir_judul:'How to Use Cashier',
+      pp_kasir_s1_judul:'Step 1: Tap Menu',
+      pp_kasir_s1_desc:'Tap the Order tab or Menu button blinking in yellow to start selecting items.',
+      pp_kasir_s2_judul:'Step 2: Tap Pay',
+      pp_kasir_s2_desc:'Tap the Pay Table or Paid button blinking in yellow when the customer pays.',
+      pp_kasir_s3_judul:'Step 3: Tap Close Shift',
+      pp_kasir_s3_desc:'Tap the Shift button blinking in yellow at the end of your shift to count cash.',
+
+      pp_pelayan_judul:'How to Use Waiter',
+      pp_pelayan_s1_judul:'Step 1: Select Table',
+      pp_pelayan_s1_desc:'Tap the table button blinking in yellow matching where the guest sits.',
+      pp_pelayan_s2_judul:'Step 2: Create Order',
+      pp_pelayan_s2_desc:'Tap the menu button blinking in yellow to add items to the cart.',
+      pp_pelayan_s3_judul:'Step 3: Send to Kitchen',
+      pp_pelayan_s3_desc:'Tap the Send to Kitchen button blinking in yellow so the kitchen starts cooking.',
+
+      pp_dapur_judul:'How to Use Kitchen',
+      pp_dapur_s1_judul:'Step 1: View New Order',
+      pp_dapur_s1_desc:'Tap or check the new order ticket blinking in yellow on the kitchen screen.',
+      pp_dapur_s2_judul:'Step 2: Tap Start Cooking',
+      pp_dapur_s2_desc:'Tap the Cook button blinking in yellow when you begin preparing the order.',
+      pp_dapur_s3_judul:'Step 3: Tap Ready',
+      pp_dapur_s3_desc:'Tap the Cooking Done button blinking in yellow when the dish is ready to serve.',
+
+      pp_bos_judul:'How to Use Owner',
+      pp_bos_s1_judul:'Step 1: View Reports',
+      pp_bos_s1_desc:'Tap the Reports button blinking in yellow to check sales and orders.',
+      pp_bos_s2_judul:'Step 2: Check Stock',
+      pp_bos_s2_desc:'Tap the Stock button blinking in yellow to monitor ingredients and portions.',
+      pp_bos_s3_judul:'Step 3: Add Staff',
+      pp_bos_s3_desc:'Tap the button blinking in yellow to open Manage Menu, then add staff and PIN.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);

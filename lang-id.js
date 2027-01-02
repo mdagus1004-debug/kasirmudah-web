@@ -2411,7 +2411,53 @@
       td_meta_prompt_meja:'Ubah daftar meja ini menjadi teks polos, satu nama meja per baris.\nContoh:\nMeja 1\nMeja 2\nVIP 1\nTanpa nomor urut, tanpa penjelasan tambahan.',
       td_meta_prompt_varian:'Ubah daftar varian atau topping menu ini menjadi teks polos, satu menu per baris, format persis:\nNama Menu: Varian +HargaTambahan, Varian +HargaTambahan\nContoh:\nNasi Goreng: Pedas +0, Jumbo +5000, Ekstra Telur +4000\nEs Teh: Less Sugar +0, Jumbo +3000\nTanpa nomor urut, tanpa penjelasan tambahan.',
       td_meta_prompt_pembelian:'Ubah nota belanja ini menjadi teks polos, satu barang per baris, format persis:\nNama Bahan - Qty Satuan - TotalHarga\nContoh:\nBeras - 10 kg - 120000\nTelur - 2 kg - 56000\nTanpa nomor urut, tanpa penjelasan tambahan.',
-      td_meta_prompt_opname:'Ubah laporan sisa stok ini menjadi teks polos, satu item per baris, format persis:\nNama Bahan/Menu - Qty Satuan\nContoh:\nBeras - 3.5 kg\nTelur - 40 pcs\nAyam - 2 kg\nTanpa nomor urut, tanpa penjelasan tambahan.'
+      td_meta_prompt_opname:'Ubah laporan sisa stok ini menjadi teks polos, satu item per baris, format persis:\nNama Bahan/Menu - Qty Satuan\nContoh:\nBeras - 3.5 kg\nTelur - 40 pcs\nAyam - 2 kg\nTanpa nomor urut, tanpa penjelasan tambahan.',
+
+      // Panduan 1 halaman per peran (Kelompok 2 Nomor 5)
+      pp_btn_cara_pakai:'Cara Pakai',
+      pp_aria_cara_pakai:'Buka panduan cara pakai',
+      pp_tutup:'Tutup',
+      pp_paham:'Saya Sudah Paham',
+      pp_lanjut:'Lanjut ›',
+      pp_ulang:'Ulang',
+      pp_selesai_judul:'Selesai! Semua 3 langkah sudah dicoba.',
+      pp_selesai_desc:'Anda bisa membuka panduan ini kapan saja lewat tombol (?) Cara Pakai di bagian atas.',
+      pp_hint_berkedip:'Tekan tombol yang berkedip',
+      pp_hint_tidak_ada:'Tombol untuk langkah ini belum terlihat di layar saat ini. Tekan Lanjut untuk ke langkah berikutnya.',
+      pp_badge_langkah:'Langkah {cur}/{total}',
+      pp_sub_umum:'3 langkah singkat. Ikuti tombol asli yang berkedip kuning.',
+
+      pp_kasir_judul:'Cara Pakai Kasir',
+      pp_kasir_s1_judul:'Langkah 1: Tekan Menu',
+      pp_kasir_s1_desc:'Tekan tab Pesanan atau tombol Menu yang berkedip kuning untuk mulai memilih makanan.',
+      pp_kasir_s2_judul:'Langkah 2: Tekan Bayar',
+      pp_kasir_s2_desc:'Tekan tombol Bayar Meja atau Lunas yang berkedip kuning saat pelanggan membayar.',
+      pp_kasir_s3_judul:'Langkah 3: Tekan Tutup Shift',
+      pp_kasir_s3_desc:'Tekan tombol Shift yang berkedip kuning di akhir kerja untuk menghitung uang laci.',
+
+      pp_pelayan_judul:'Cara Pakai Pelayan',
+      pp_pelayan_s1_judul:'Langkah 1: Pilih Meja',
+      pp_pelayan_s1_desc:'Tekan tombol meja yang berkedip kuning sesuai tempat duduk tamu.',
+      pp_pelayan_s2_judul:'Langkah 2: Buat Pesanan',
+      pp_pelayan_s2_desc:'Tekan tombol menu yang berkedip kuning untuk memasukkan pesanan tamu ke keranjang.',
+      pp_pelayan_s3_judul:'Langkah 3: Kirim ke Dapur',
+      pp_pelayan_s3_desc:'Tekan tombol Kirim ke Dapur yang berkedip kuning agar dapur langsung mulai memasak.',
+
+      pp_dapur_judul:'Cara Pakai Dapur',
+      pp_dapur_s1_judul:'Langkah 1: Lihat Pesanan Baru',
+      pp_dapur_s1_desc:'Tekan atau periksa kartu pesanan baru yang berkedip kuning di layar dapur.',
+      pp_dapur_s2_judul:'Langkah 2: Tekan Mulai Masak',
+      pp_dapur_s2_desc:'Tekan tombol Masak yang berkedip kuning saat pesanan mulai dikerjakan.',
+      pp_dapur_s3_judul:'Langkah 3: Tekan Sudah Siap',
+      pp_dapur_s3_desc:'Tekan tombol Masak Selesai yang berkedip kuning saat makanan siap diantar.',
+
+      pp_bos_judul:'Cara Pakai Pemilik',
+      pp_bos_s1_judul:'Langkah 1: Lihat Laporan',
+      pp_bos_s1_desc:'Tekan tombol Laporan yang berkedip kuning untuk melihat omset dan pesanan.',
+      pp_bos_s2_judul:'Langkah 2: Cek Stok',
+      pp_bos_s2_desc:'Tekan tombol Stok yang berkedip kuning untuk memantau bahan dan porsi.',
+      pp_bos_s3_judul:'Langkah 3: Tambah Staf',
+      pp_bos_s3_desc:'Tekan tombol yang berkedip kuning untuk membuka bagian Kelola Menu lalu tambah staf dan PIN.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("id", DATA);

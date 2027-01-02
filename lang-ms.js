@@ -2411,7 +2411,53 @@
       td_meta_prompt_meja:'Tukar senarai meja ini kepada teks biasa, satu nama meja setiap baris.\nContoh:\nMeja 1\nMeja 2\nVIP 1\nTanpa nombor turutan, tanpa penerangan tambahan.',
       td_meta_prompt_varian:'Tukar senarai varian atau topping menu ini kepada teks biasa, satu menu setiap baris, format tepat:\nNama Menu: Varian +HargaTambahan, Varian +HargaTambahan\nContoh:\nNasi Goreng: Pedas +0, Jumbo +5000, Ekstra Telur +4000\nTeh Ais: Kurang Manis +0, Jumbo +3000\nTanpa nombor turutan, tanpa penerangan tambahan.',
       td_meta_prompt_pembelian:'Tukar nota belian ini kepada teks biasa, satu barang setiap baris, format tepat:\nNama Bahan - Qty Unit - JumlahHarga\nContoh:\nBeras - 10 kg - 120000\nTelur - 2 kg - 56000\nTanpa nombor turutan, tanpa penerangan tambahan.',
-      td_meta_prompt_opname:'Tukar laporan baki stok ini kepada teks biasa, satu item setiap baris, format tepat:\nNama Bahan/Menu - Qty Unit\nContoh:\nBeras - 3.5 kg\nTelur - 40 pcs\nAyam - 2 kg\nTanpa nombor turutan, tanpa penerangan tambahan.'
+      td_meta_prompt_opname:'Tukar laporan baki stok ini kepada teks biasa, satu item setiap baris, format tepat:\nNama Bahan/Menu - Qty Unit\nContoh:\nBeras - 3.5 kg\nTelur - 40 pcs\nAyam - 2 kg\nTanpa nombor turutan, tanpa penerangan tambahan.',
+
+      // Panduan 1 halaman setiap peranan (Kelompok 2 Nomor 5)
+      pp_btn_cara_pakai:'Cara Guna',
+      pp_aria_cara_pakai:'Buka panduan cara guna',
+      pp_tutup:'Tutup',
+      pp_paham:'Saya Sudah Faham',
+      pp_lanjut:'Seterusnya ›',
+      pp_ulang:'Ulang',
+      pp_selesai_judul:'Selesai! Semua 3 langkah telah dicuba.',
+      pp_selesai_desc:'Anda boleh membuka semula panduan ini bila-bila masa melalui butang (?) Cara Guna di bahagian atas.',
+      pp_hint_berkedip:'Tekan butang yang berkelip',
+      pp_hint_tidak_ada:'Butang untuk langkah ini belum kelihatan pada skrin sekarang. Tekan Seterusnya untuk ke langkah berikutnya.',
+      pp_badge_langkah:'Langkah {cur}/{total}',
+      pp_sub_umum:'3 langkah ringkas. Ikut butang asal yang berkelip kuning.',
+
+      pp_kasir_judul:'Cara Guna Juruwang',
+      pp_kasir_s1_judul:'Langkah 1: Tekan Menu',
+      pp_kasir_s1_desc:'Tekan tab Pesanan atau butang Menu yang berkelip kuning untuk mula memilih makanan.',
+      pp_kasir_s2_judul:'Langkah 2: Tekan Bayar',
+      pp_kasir_s2_desc:'Tekan butang Bayar Meja atau Selesai yang berkelip kuning semasa pelanggan membuat bayaran.',
+      pp_kasir_s3_judul:'Langkah 3: Tekan Tutup Syif',
+      pp_kasir_s3_desc:'Tekan butang Syif yang berkelip kuning pada akhir waktu kerja untuk mengira duit laci.',
+
+      pp_pelayan_judul:'Cara Guna Pelayan',
+      pp_pelayan_s1_judul:'Langkah 1: Pilih Meja',
+      pp_pelayan_s1_desc:'Tekan butang meja yang berkelip kuning mengikut tempat duduk pelanggan.',
+      pp_pelayan_s2_judul:'Langkah 2: Buat Pesanan',
+      pp_pelayan_s2_desc:'Tekan butang menu yang berkelip kuning untuk memasukkan pesanan ke dalam troli.',
+      pp_pelayan_s3_judul:'Langkah 3: Hantar ke Dapur',
+      pp_pelayan_s3_desc:'Tekan butang Hantar ke Dapur yang berkelip kuning supaya dapur terus mula memasak.',
+
+      pp_dapur_judul:'Cara Guna Dapur',
+      pp_dapur_s1_judul:'Langkah 1: Lihat Pesanan Baharu',
+      pp_dapur_s1_desc:'Tekan atau semak kad pesanan baharu yang berkelip kuning pada skrin dapur.',
+      pp_dapur_s2_judul:'Langkah 2: Tekan Mula Masak',
+      pp_dapur_s2_desc:'Tekan butang Masak yang berkelip kuning apabila pesanan mula disediakan.',
+      pp_dapur_s3_judul:'Langkah 3: Tekan Sudah Siap',
+      pp_dapur_s3_desc:'Tekan butang Masak Selesai yang berkelip kuning apabila makanan sedia dihidang.',
+
+      pp_bos_judul:'Cara Guna Pemilik',
+      pp_bos_s1_judul:'Langkah 1: Lihat Laporan',
+      pp_bos_s1_desc:'Tekan butang Laporan yang berkelip kuning untuk melihat jualan dan pesanan.',
+      pp_bos_s2_judul:'Langkah 2: Semak Stok',
+      pp_bos_s2_desc:'Tekan butang Stok yang berkelip kuning untuk memantau bahan dan hidangan.',
+      pp_bos_s3_judul:'Langkah 3: Tambah Staf',
+      pp_bos_s3_desc:'Tekan butang yang berkelip kuning untuk membuka bahagian Urus Menu lalu tambah staf dan PIN.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("ms", DATA);

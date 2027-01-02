@@ -23,6 +23,7 @@
 <header class="pos-header">
   <div class="pos-header-left">
     <h1 id="txtJudulKasir" data-i18n="kasir">Kasir</h1>
+    <button type="button" id="btnCaraPakaiHeader" class="km-cp-hdr-btn no-print" onclick="if(typeof bukaPanduanPeran==='function')bukaPanduanPeran('kasir')" title="Cara Pakai" data-i18n-title="pp_btn_cara_pakai" aria-label="Buka panduan cara pakai" data-i18n-aria-label="pp_aria_cara_pakai"><span class="km-cp-ico" aria-hidden="true">?</span><span class="km-cp-lbl" data-i18n="pp_btn_cara_pakai">Cara Pakai</span></button>
     <span class="pos-role-chip" id="lockInfo" style="display:none"></span>
   </div>
   <div class="pos-header-right">
@@ -370,6 +371,7 @@ function logoutKasir(){
 function terjemahKasir(){
   try{
     if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
+    if(typeof window.refreshBahasaPanduanPeran === 'function') window.refreshBahasaPanduanPeran();
   }catch(e){}
 }
 function bukaSheetOrderKasir(which){
@@ -388,7 +390,7 @@ function tutupSheetOrderKasir(){
   if(document.body && document.body.classList) document.body.classList.remove('km-focus-open');
   if(typeof window._tulisKasirView === 'function') window._tulisKasirView({ sheet: '' });
 }
-window.kmMuatSetelahBahasa(['kasir.js?v=13.8'], function(){ tampilKasir(); terjemahKasir(); });
+window.kmMuatSetelahBahasa(['kasir.js?v=13.8', 'panduan-peran.js?v=1.0'], function(){ tampilKasir(); terjemahKasir(); });
 </script>
 <script src="update.js?v=1"></script>
 </body></html>

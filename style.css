@@ -4263,3 +4263,240 @@ body.km-focus-open{overflow:hidden}
 }
 .menu-draft-badge.hidden{display:none!important}
 
+/* =========================================================
+   PANDUAN 1 HALAMAN PER PERAN (Kelompok 2 Nomor 5)
+   1 desain seragam: Kasir, Pelayan, Dapur, Bos (tanpa foto)
+   ========================================================= */
+.km-cp-hdr-btn{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  min-height:34px;
+  padding:4px 10px;
+  border-radius:999px;
+  border:1.5px solid #f59e0b;
+  background:#fffbeb;
+  color:#92400e;
+  font-size:12px;
+  font-weight:800;
+  cursor:pointer;
+  white-space:nowrap;
+  line-height:1;
+}
+.km-cp-hdr-btn:hover{background:#fef3c7}
+.km-cp-ico{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:18px;
+  height:18px;
+  border-radius:999px;
+  background:#f59e0b;
+  color:#fff;
+  font-size:11.5px;
+  font-weight:800;
+  flex-shrink:0;
+}
+@keyframes kmPanduanBlinkAnim{
+  0%, 100%{
+    background-color:#fef08a!important;
+    color:#0f172a!important;
+    border-color:#eab308!important;
+    box-shadow:0 0 0 3px #facc15, 0 0 14px rgba(250,204,21,.75)!important;
+  }
+  50%{
+    background-color:#fde047!important;
+    color:#0f172a!important;
+    border-color:#ca8a04!important;
+    box-shadow:0 0 0 6px rgba(250,204,21,.55), 0 0 22px rgba(234,179,8,.95)!important;
+  }
+}
+.km-panduan-blink{
+  position:relative;
+  z-index:45;
+  animation:kmPanduanBlinkAnim 1s ease-in-out infinite!important;
+  outline:2px solid #eab308!important;
+  outline-offset:2px!important;
+}
+.km-panduan-card{
+  position:fixed;
+  right:14px;
+  bottom:calc(74px + env(safe-area-inset-bottom, 0px));
+  z-index:88;
+  width:min(360px, calc(100vw - 24px));
+  max-height:70vh;
+  overflow-y:auto;
+  background:#ffffff;
+  border:2px solid #eab308;
+  border-radius:16px;
+  padding:12px 14px;
+  box-shadow:0 16px 36px rgba(15,23,42,.22);
+  color:var(--ink, #0f172a);
+}
+.km-panduan-card.hidden{display:none!important}
+.km-panduan-head{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:8px;
+  margin-bottom:10px;
+}
+.km-panduan-title-wrap{
+  display:flex;
+  align-items:flex-start;
+  gap:8px;
+  min-width:0;
+}
+.km-panduan-q{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:26px;
+  height:26px;
+  border-radius:999px;
+  background:#f59e0b;
+  color:#fff;
+  font-weight:800;
+  font-size:14px;
+  flex-shrink:0;
+  margin-top:1px;
+}
+.km-panduan-title{
+  display:block;
+  font-size:14.5px;
+  line-height:1.25;
+  color:#0f172a;
+}
+.km-panduan-sub{
+  display:block;
+  font-size:11.5px;
+  line-height:1.35;
+  color:var(--muted, #475569);
+  margin-top:2px;
+}
+.km-panduan-close{
+  min-height:30px!important;
+  padding:4px 9px!important;
+  font-size:12px!important;
+  flex-shrink:0;
+}
+.km-panduan-steps{
+  list-style:none;
+  margin:0;
+  padding:0;
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+}
+.km-panduan-step{
+  display:flex;
+  align-items:flex-start;
+  gap:8px;
+  padding:7px 9px;
+  border-radius:10px;
+  border:1px solid var(--line-soft, #e2e8f0);
+  background:#f8fafc;
+  cursor:pointer;
+}
+.km-panduan-step.is-active{
+  border-color:#eab308;
+  background:#fefce8;
+}
+.km-panduan-step.is-done{
+  border-color:#bbf7d0;
+  background:#f0fdf4;
+}
+.km-panduan-num{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:22px;
+  height:22px;
+  border-radius:999px;
+  background:#cbd5e1;
+  color:#0f172a;
+  font-size:11.5px;
+  font-weight:800;
+  flex-shrink:0;
+}
+.km-panduan-step.is-active .km-panduan-num{
+  background:#eab308;
+  color:#0f172a;
+}
+.km-panduan-step.is-done .km-panduan-num{
+  background:#16a34a;
+  color:#fff;
+}
+.km-panduan-step-body{min-width:0;flex:1}
+.km-panduan-step-title{
+  font-size:13px;
+  font-weight:700;
+  line-height:1.3;
+  color:#0f172a;
+}
+.km-panduan-step-desc{
+  font-size:12px;
+  line-height:1.4;
+  color:#334155;
+  margin-top:2px;
+}
+.km-panduan-hint{
+  display:inline-flex;
+  align-items:center;
+  margin-top:5px;
+  padding:3px 8px;
+  border-radius:6px;
+  background:#fef08a;
+  color:#854d0e;
+  font-size:11.5px;
+  font-weight:800;
+}
+.km-panduan-hint.is-missing{
+  background:#e2e8f0;
+  color:#334155;
+  font-weight:600;
+}
+.km-panduan-done-note{
+  margin:8px 0 0;
+  font-size:12px;
+  line-height:1.4;
+  color:#166534;
+  font-weight:600;
+}
+.km-panduan-foot{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+  margin-top:10px;
+}
+.km-panduan-paham{
+  background:#16a34a!important;
+  border-color:#15803d!important;
+  color:#fff!important;
+  font-weight:700!important;
+}
+@media (max-width: 719px){
+  .km-panduan-card{
+    left:10px;
+    right:10px;
+    width:auto;
+    bottom:calc(68px + env(safe-area-inset-bottom, 0px));
+    max-height:56vh;
+    padding:10px 12px;
+  }
+  .km-cp-hdr-btn{
+    padding:4px 8px;
+    font-size:11.5px;
+    min-height:32px;
+  }
+  .km-cp-ico{width:16px;height:16px;font-size:11px}
+}
+@media (prefers-reduced-motion: reduce){
+  .km-panduan-blink{
+    animation:none!important;
+    background-color:#fef08a!important;
+    box-shadow:0 0 0 4px #facc15!important;
+  }
+}
+

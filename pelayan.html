@@ -22,6 +22,7 @@
 <header class="pos-header">
   <div class="pos-header-left">
     <h1 id="txtJudulPelayan" data-i18n="pelayan">Pelayan</h1>
+    <button type="button" id="btnCaraPakaiHeader" class="km-cp-hdr-btn no-print" onclick="if(typeof bukaPanduanPeran==='function')bukaPanduanPeran('pelayan')" title="Cara Pakai" data-i18n-title="pp_btn_cara_pakai" aria-label="Buka panduan cara pakai" data-i18n-aria-label="pp_aria_cara_pakai"><span class="km-cp-ico" aria-hidden="true">?</span><span class="km-cp-lbl" data-i18n="pp_btn_cara_pakai">Cara Pakai</span></button>
     <span class="pos-role-chip" id="lockInfo" style="display:none"></span>
   </div>
   <div class="pos-header-right">
@@ -285,6 +286,7 @@ function logoutPelayan(){
 function terjemahPelayan(){
   try{
     if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
+    if(typeof window.refreshBahasaPanduanPeran === 'function') window.refreshBahasaPanduanPeran();
   }catch(e){}
 }
 function bukaSheetSetupPelayan(which){
@@ -340,7 +342,7 @@ function tutupBahasaPelayanSheet(){
   if(document.body && document.body.classList) document.body.classList.remove('km-focus-open');
   if(typeof window._tulisPelayanView === 'function') window._tulisPelayanView({ sheet: '' });
 }
-window.kmMuatSetelahBahasa(['pelayan.js?v=13.6'], function(){ tampilPelayan(); terjemahPelayan(); });
+window.kmMuatSetelahBahasa(['pelayan.js?v=13.6', 'panduan-peran.js?v=1.0'], function(){ tampilPelayan(); terjemahPelayan(); });
 </script>
 <script src="update.js?v=1"></script>
 </body></html>
