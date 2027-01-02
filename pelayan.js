@@ -715,7 +715,7 @@ async function loadAll(cb, scope){
       db.dapurs = d.map(x => ({ id: x.$id, nama: x.nama }));
       db.menus = m.map(x => {
         let cara = (x.cara_stok === 'resep' || x.cara_stok === 'tidak') ? x.cara_stok : 'porsi';
-        let base = { id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: (cara === 'porsi' || (cara === 'resep' && x.stok !== null && x.stok !== undefined)) ? parseStok(x.stok) : null, diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: cara, ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' };
+        let base = { id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), dapur_id: String(x.dapur_id || ''), d: x.dapur || '', kategori: String(x.kategori || '').trim(), stok: (cara === 'porsi' || (cara === 'resep' && x.stok !== null && x.stok !== undefined)) ? parseStok(x.stok) : null, diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: cara, ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' };
         if(base.cara_stok === 'resep'){
           base.dari_bahan = Boolean(x.dari_bahan);
           base.cukup_porsi = x.cukup_porsi !== undefined ? (x.cukup_porsi === null ? null : parseStok(x.cukup_porsi)) : null;
@@ -737,7 +737,7 @@ async function loadAll(cb, scope){
         let m = await getAll('menus');
         db.menus = m.map(x => {
           let cara = (x.cara_stok === 'resep' || x.cara_stok === 'tidak') ? x.cara_stok : 'porsi';
-          let base = { id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: (cara === 'porsi' || (cara === 'resep' && x.stok !== null && x.stok !== undefined)) ? parseStok(x.stok) : null, diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: cara, ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' };
+          let base = { id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), dapur_id: String(x.dapur_id || ''), d: x.dapur || '', kategori: String(x.kategori || '').trim(), stok: (cara === 'porsi' || (cara === 'resep' && x.stok !== null && x.stok !== undefined)) ? parseStok(x.stok) : null, diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: cara, ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' };
           if(base.cara_stok === 'resep'){
             base.dari_bahan = Boolean(x.dari_bahan);
             base.cukup_porsi = x.cukup_porsi !== undefined ? (x.cukup_porsi === null ? null : parseStok(x.cukup_porsi)) : null;
@@ -902,6 +902,9 @@ function handlerPelayan(ev, requestSync, meta, onRender){
       if(kp === 'panggil_pelayan'){
         muatPanggilPelayan();
       }
+      if(!kp || kp === 'menu_kategori_per_dapur'){
+        syncKatPerDapurPelayan().then(() => { if(typeof renderFn === 'function') renderFn(); });
+      }
     }
     doSync('all');
   }
@@ -953,7 +956,7 @@ function syncPengaturanLivePelayan(renderFn){
 }
 function mapMenuRowPelayan(x){
   let cara = (x.cara_stok === 'resep' || x.cara_stok === 'tidak') ? x.cara_stok : 'porsi';
-  let base = { id: x.$id || x.id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: (cara === 'porsi' || (cara === 'resep' && x.stok !== null && x.stok !== undefined)) ? parseStok(x.stok) : null, diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: cara, ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' };
+  let base = { id: x.$id || x.id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), dapur_id: String(x.dapur_id || ''), d: x.dapur || '', kategori: String(x.kategori || '').trim(), stok: (cara === 'porsi' || (cara === 'resep' && x.stok !== null && x.stok !== undefined)) ? parseStok(x.stok) : null, diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: cara, ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' };
   if(base.cara_stok === 'resep'){
     base.dari_bahan = Boolean(x.dari_bahan);
     base.cukup_porsi = x.cukup_porsi !== undefined ? (x.cukup_porsi === null ? null : parseStok(x.cukup_porsi)) : null;
@@ -1280,6 +1283,7 @@ function _simpanModePelayanSession(m){
   if(!KODE) return;
   try{ sessionStorage.setItem('km_pelayan_mode_' + KODE, m === 'order' ? 'order' : 'menu'); }catch(_){}
 }
+let dapurMenuPelayanAktif = String(_bacaPelayanView().dapurMenu || '__ALL__');
 let katMenuPelayanAktif = String(_bacaPelayanView().katMenu || '__ALL__');
 let modePelayanMobile = _bacaModePelayanSession();
 function setModePelayanMobile(m){
@@ -1305,9 +1309,23 @@ function setModePelayanMobile(m){
   if(cardOrder) cardOrder.classList.toggle('pelayan-m-hidden', modePelayanMobile !== 'order');
   if(cardQr) cardQr.classList.toggle('pelayan-m-hidden', modePelayanMobile !== 'order' && !db.orders.some(o => o.status === 'tunggu'));
 }
+function pilihDapurMenuPelayan(dapurId){
+  dapurMenuPelayanAktif = dapurId || '__ALL__';
+  katMenuPelayanAktif = '__ALL__';
+  _tulisPelayanView({ dapurMenu: dapurMenuPelayanAktif, katMenu: katMenuPelayanAktif });
+  renderPelayan();
+}
 function pilihKatMenuPelayan(kat){
   katMenuPelayanAktif = kat || '__ALL__';
-  _tulisPelayanView({ katMenu: katMenuPelayanAktif });
+  _tulisPelayanView({ dapurMenu: dapurMenuPelayanAktif, katMenu: katMenuPelayanAktif });
+  renderPelayan();
+}
+function resetFilterMenuPelayan(){
+  let e = document.getElementById('cariMenuPelayan');
+  if(e) e.value = '';
+  dapurMenuPelayanAktif = '__ALL__';
+  katMenuPelayanAktif = '__ALL__';
+  _tulisPelayanView({ cari: '', dapurMenu: '__ALL__', katMenu: '__ALL__' });
   renderPelayan();
 }
 function updatePelayanStickyCta(){
@@ -1838,21 +1856,58 @@ function renderPelayan(){
     }
   }
 
+  let lblDapurFilter = document.getElementById('lblDapurMenuPelayan');
+  if(lblDapurFilter) lblDapurFilter.textContent = TT('kp_label_dapur', 'Dapur');
+  let lblKatFilter = document.getElementById('lblKatMenuPelayan');
+  if(lblKatFilter) lblKatFilter.textContent = TT('kp_label_kategori', 'Kategori');
+
+  let groupedAll = kelompokkanMenuPelayan(db.menus);
+  let dapurGroupsAll = groupedAll.groups;
+  let showDapurFilter = groupedAll.totalDapurToko >= 2 && dapurGroupsAll.length >= 2;
+  if(!showDapurFilter){
+    dapurMenuPelayanAktif = '__ALL__';
+  } else if(dapurMenuPelayanAktif !== '__ALL__' && !dapurGroupsAll.some(g => g.id === dapurMenuPelayanAktif)){
+    dapurMenuPelayanAktif = '__ALL__';
+  }
+  let wrapDapur = document.getElementById('wrapDapurMenuPelayan');
+  let dapurWrap = document.getElementById('dapurMenuPelayan');
+  if(wrapDapur) wrapDapur.classList.toggle('hidden', !showDapurFilter);
+  if(dapurWrap && showDapurFilter){
+    dapurWrap.innerHTML = `<button type="button" class="store-chip ${dapurMenuPelayanAktif === '__ALL__' ? 'active' : ''}" onclick="pilihDapurMenuPelayan('__ALL__')">${esc(TT('kp_semua_dapur','Semua Dapur'))}</button>` +
+      dapurGroupsAll.map(dg => `<button type="button" class="store-chip ${dapurMenuPelayanAktif === dg.id ? 'active' : ''}" onclick="pilihDapurMenuPelayan('${escAttr(dg.id)}')">${esc(dg.nama)}</button>`).join('');
+  }
+
+  let katOptions = [];
+  let seenKatOpt = new Set();
+  dapurGroupsAll.forEach(dg => {
+    if(dapurMenuPelayanAktif !== '__ALL__' && dg.id !== dapurMenuPelayanAktif) return;
+    dg.categories.forEach(cg => {
+      let ck = cg.nama.toLowerCase();
+      if(!seenKatOpt.has(ck)){
+        seenKatOpt.add(ck);
+        katOptions.push(cg.nama);
+      }
+    });
+  });
+  if(katMenuPelayanAktif !== '__ALL__' && !katOptions.some(k => k.toLowerCase() === katMenuPelayanAktif.toLowerCase())){
+    katMenuPelayanAktif = '__ALL__';
+  }
   let katWrap = document.getElementById('katMenuPelayan');
-  let katList = Array.from(new Set(db.menus.map(m => String(m.d || '').trim()).filter(Boolean)));
-  if(katMenuPelayanAktif !== '__ALL__' && !katList.includes(katMenuPelayanAktif)) katMenuPelayanAktif = '__ALL__';
   if(katWrap){
-    katWrap.innerHTML = `<button type="button" class="store-chip ${katMenuPelayanAktif === '__ALL__' ? 'active' : ''}" onclick="pilihKatMenuPelayan('__ALL__')">${esc(TT('semua','Semua'))}</button>` +
-      katList.map(k => `<button type="button" class="store-chip ${katMenuPelayanAktif === k ? 'active' : ''}" onclick="pilihKatMenuPelayan('${escAttr(k)}')">${esc(k)}</button>`).join('');
+    katWrap.innerHTML = `<button type="button" class="store-chip ${katMenuPelayanAktif === '__ALL__' ? 'active' : ''}" onclick="pilihKatMenuPelayan('__ALL__')">${esc(TT('kp_semua_kategori','Semua Kategori'))}</button>` +
+      katOptions.map(k => `<button type="button" class="store-chip ${katMenuPelayanAktif.toLowerCase() === k.toLowerCase() ? 'active' : ''}" onclick="pilihKatMenuPelayan('${escAttr(k)}')">${esc(k)}</button>`).join('');
   }
   let qCari = String((document.getElementById('cariMenuPelayan') && document.getElementById('cariMenuPelayan').value) || '').trim().toLowerCase();
-  if(_loadedOncePelayan) _tulisPelayanView({ cari: qCari, katMenu: katMenuPelayanAktif });
+  if(_loadedOncePelayan) _tulisPelayanView({ cari: qCari, dapurMenu: dapurMenuPelayanAktif, katMenu: katMenuPelayanAktif });
   let menusTampil = db.menus.filter(m => {
-    if(katMenuPelayanAktif !== '__ALL__' && String(m.d || '').trim() !== katMenuPelayanAktif) return false;
-    if(qCari && !String(m.n || '').toLowerCase().includes(qCari) && !String(m.d || '').toLowerCase().includes(qCari)) return false;
+    let dInfo = resolveDapurMenuPelayan(m);
+    let katTxt = kategoriMenuPelayan(m);
+    if(dapurMenuPelayanAktif !== '__ALL__' && dInfo.id !== dapurMenuPelayanAktif) return false;
+    if(katMenuPelayanAktif !== '__ALL__' && katTxt.toLowerCase() !== katMenuPelayanAktif.toLowerCase()) return false;
+    if(qCari && !String(m.n || '').toLowerCase().includes(qCari) && !String(dInfo.nama || '').toLowerCase().includes(qCari) && !String(katTxt || '').toLowerCase().includes(qCari)) return false;
     return true;
   });
-  document.getElementById('listMenuPelayan').innerHTML = menusTampil.length ? menusTampil.map(m => {
+  let renderKartuMenuPelayan = (m, dNamaLive) => {
     let hd = hargaDiskonMenu(m);
     let sisa = stokSisa(m.n);
     let isUnlimited = !Number.isFinite(sisa);
@@ -1867,17 +1922,36 @@ function renderPelayan(){
     let berbagiBadge = isResep && m.berbagi ? ` <span class="tag" style="font-size:10px">${esc(TT('berbagi','Berbagi'))}</span>` : '';
     let bahanKurangBadge = bahanKurang ? ` <span class="tag status-badge-wait" style="font-size:10px">${esc(TT('menu_bahan_kurang_badge','BAHAN KURANG'))}</span>` : '';
     let stokLine = isTidak
-      ? `${esc(m.d)} · ${esc(TT('cara_stok_tidak_desc','Selalu bisa dipesan'))}`
+      ? `${esc(dNamaLive)} · ${esc(TT('cara_stok_tidak_desc','Selalu bisa dipesan'))}`
       : (isResep
         ? (isUnlimited
-          ? `${esc(m.d)} · ${esc(TT('stok_ada','Ada'))}`
-          : `${esc(m.d)} · ${esc(TT('cukup_porsi','Cukup'))}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${bahanKurang ? ' · ' + esc(TT('bahan_kurang_tetap_pesan','Bahan kurang (tetap bisa dipesan)')) : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}${Array.isArray(m.pembatas) && m.pembatas.length ? ' · ' + esc(TT('menu_pembatas_label','Pembatas')) + ': <b>' + esc(m.pembatas.join(', ')) + '</b>' : ''}`)
-        : `${esc(m.d)} · ${TT('stok','Stok')}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}`);
+          ? `${esc(dNamaLive)} · ${esc(TT('stok_ada','Ada'))}`
+          : `${esc(dNamaLive)} · ${esc(TT('cukup_porsi','Cukup'))}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${bahanKurang ? ' · ' + esc(TT('bahan_kurang_tetap_pesan','Bahan kurang (tetap bisa dipesan)')) : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}${Array.isArray(m.pembatas) && m.pembatas.length ? ' · ' + esc(TT('menu_pembatas_label','Pembatas')) + ': <b>' + esc(m.pembatas.join(', ')) + '</b>' : ''}`)
+        : `${esc(dNamaLive)} · ${TT('stok','Stok')}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}`);
     let qCart = getQtyMenuPelayanDiKeranjang(m.id, m.n);
     return `<div class="pelayan-menu-card ${habis ? 'is-dim' : ''}"><div class="menu-left"><img class="menu-thumb" src="${esc(imgSrc)}" alt="${esc(m.n)}" onerror="this.onerror=null;this.src='${escAttr(fallbackSrc)}'"><div class="menu-info"><b class="menu-name">${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">-' + hd.disc + '%</span>' : ''}${habisManualBadge}${bahanKurangBadge}${berbagiBadge}</b><small class="num menu-price">${hd.disc > 0 ? '<s class="muted">' + FM(hd.hAsli) + '</s> ' : ''}<b>${FM(hd.hAkhir)}</b>${vars.length ? ` · <span class="tag varian">${vars.length} ${esc(TT('opt_label','opt'))}</span>` : ''}</small><small class="muted menu-stok-meta">${stokLine}</small></div></div><div class="menu-action-wrap"><span class="menu-cart-qty num${qCart > 0 ? '' : ' hidden'}" data-menu-qty-id="${escAttr(m.id)}" data-menu-qty-nama="${escAttr(m.n)}">${qCart > 0 ? qCart : ''}</span>${habis ? `<button class="btn-danger" disabled>${TT('stok_habis','Habis')}</button>` : `<button class="btn-primary" onclick="tambahKeranjang('${m.id}')">${vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Tambah')}</button>`}</div></div>`;
-  }).join('') : (!db.menus.length
-    ? '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_menu_pelayan','Belum ada menu tersedia. Minta Pemilik menambahkan menu terlebih dahulu.')) + '</div>'
-    : '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('menu_tidak_ketemu','Menu tidak ditemukan.')) + ' ' + esc(TT('kosong_menu_cari_pelayan_hint','Coba ubah kata kunci atau pilih kategori Semua.')) + '</span>' + ((qCari || katMenuPelayanAktif !== '__ALL__') ? '<button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="var e=document.getElementById(\'cariMenuPelayan\');if(e){e.value=\'\';}katMenuPelayanAktif=\'__ALL__\';renderPelayan();">' + esc(TT('tampilkan_semua_btn','Tampilkan Semua')) + '</button>' : '') + '</div>');
+  };
+  let listMenuEl = document.getElementById('listMenuPelayan');
+  if(listMenuEl){
+    if(!menusTampil.length){
+      listMenuEl.innerHTML = !db.menus.length
+        ? '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_menu_pelayan','Belum ada menu tersedia. Minta Pemilik menambahkan menu terlebih dahulu.')) + '</div>'
+        : '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('menu_tidak_ketemu','Menu tidak ditemukan.')) + ' ' + esc(TT('kp_kosong_filter_pelayan_hint','Coba ubah kata kunci atau pilih Semua Dapur dan Semua Kategori.')) + '</span>' + ((qCari || dapurMenuPelayanAktif !== '__ALL__' || katMenuPelayanAktif !== '__ALL__') ? '<button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="resetFilterMenuPelayan();">' + esc(TT('tampilkan_semua_btn','Tampilkan Semua')) + '</button>' : '') + '</div>';
+    } else {
+      let groupedTampil = kelompokkanMenuPelayan(menusTampil);
+      let showDapurHeadingPel = groupedAll.totalDapurToko >= 2;
+      let lblDapurPel = TT('kp_label_dapur', 'Dapur');
+      listMenuEl.innerHTML = groupedTampil.groups.map(dg => {
+        let katHtml = dg.categories.map(kg => {
+          return `<div class="menu-group-kat"><div class="menu-group-kat-title"><span>${esc(kg.nama)}</span></div><div class="pelayan-menu-grid">${kg.items.map(m => renderKartuMenuPelayan(m, dg.nama)).join('')}</div></div>`;
+        }).join('');
+        if(showDapurHeadingPel){
+          return `<section class="menu-group-dapur"><h3 class="menu-group-dapur-title"><span>${esc(lblDapurPel)}: ${esc(dg.nama)}</span></h3>${katHtml}</section>`;
+        }
+        return `<section class="menu-group-dapur">${katHtml}</section>`;
+      }).join('');
+    }
+  }
   let badgeSide = document.getElementById('badgeOrderSidePelayan');
   if(badgeSide){
     let pendingCnt = db.orders.filter(o => o.status === 'tunggu').length;
@@ -2071,10 +2145,115 @@ async function syncSettingsPelayan(){
   if(typeof window.syncHematWritesDariServer === 'function'){
     await window.syncHematWritesDariServer(KODE);
   }
+  await syncKatPerDapurPelayan();
   await syncModeDanVisibilitasPelayan();
   if(TAMPILKAN_PELAYAN_AKTIF !== false){
     await muatPanggilPelayan();
   }
+}
+
+let _katPerDapurPelayan = null;
+function _bacaKatPerDapurPelayan(){
+  if(_katPerDapurPelayan && typeof _katPerDapurPelayan === 'object') return _katPerDapurPelayan;
+  if(KODE && typeof localStorage !== 'undefined'){
+    try{
+      let raw = localStorage.getItem('km_menu_kategori_per_dapur_' + KODE);
+      if(raw){
+        let p = JSON.parse(raw);
+        if(p && typeof p === 'object' && !Array.isArray(p)){ _katPerDapurPelayan = p; return _katPerDapurPelayan; }
+      }
+    }catch(_){}
+  }
+  return {};
+}
+async function syncKatPerDapurPelayan(){
+  if(!KODE || typeof window === 'undefined' || typeof window.bacaSettingServer !== 'function') return _bacaKatPerDapurPelayan();
+  try{
+    let srv = await window.bacaSettingServer('menu_kategori_per_dapur', KODE);
+    if(srv && typeof srv === 'object' && !Array.isArray(srv)){
+      _katPerDapurPelayan = srv;
+      try{ localStorage.setItem('km_menu_kategori_per_dapur_' + KODE, JSON.stringify(srv)); }catch(_){}
+    }
+  }catch(_){}
+  return _bacaKatPerDapurPelayan();
+}
+function kategoriMenuPelayan(m){
+  let k = String((m && (m.kategori || m.kat)) || '').trim();
+  return k || TT('kp_kategori_lainnya', 'Lainnya');
+}
+function resolveDapurMenuPelayan(m){
+  let list = Array.isArray(db.dapurs) ? db.dapurs : [];
+  let did = String((m && m.dapur_id) || '').trim();
+  if(did){
+    let foundById = list.find(d => String(d.id || '') === did);
+    if(foundById) return { id: String(foundById.id), nama: String(foundById.nama || '') };
+  }
+  let mDNama = String((m && m.d) || '').trim();
+  if(!did && mDNama){
+    let foundByNama = list.find(d => String(d.nama || '').trim().toLowerCase() === mDNama.toLowerCase());
+    if(foundByNama) return { id: String(foundByNama.id), nama: String(foundByNama.nama || '') };
+  }
+  if(did) return { id: did, nama: mDNama || TT('td_dapur_utama_nama', 'Dapur Utama') };
+  if(list.length === 1) return { id: String(list[0].id || ''), nama: String(list[0].nama || '') };
+  return { id: mDNama ? ('legacy:' + mDNama.toLowerCase()) : '__none__', nama: mDNama || TT('td_dapur_utama_nama', 'Dapur Utama') };
+}
+function kelompokkanMenuPelayan(menusList){
+  let dapurs = Array.isArray(db.dapurs) ? db.dapurs : [];
+  let katMap = _bacaKatPerDapurPelayan();
+  let seenMenuIds = new Set();
+  let dapurBuckets = new Map();
+  let dapurOrder = [];
+  dapurs.forEach(d => {
+    let id = String(d.id || '');
+    if(!id || dapurBuckets.has(id)) return;
+    dapurBuckets.set(id, { id, nama: String(d.nama || ''), byKat: new Map(), katOrder: [] });
+    dapurOrder.push(id);
+  });
+  (menusList || []).forEach(m => {
+    if(!m) return;
+    let mid = String(m.id || '').trim();
+    if(mid){
+      if(seenMenuIds.has(mid)) return;
+      seenMenuIds.add(mid);
+    }
+    let dInfo = resolveDapurMenuPelayan(m);
+    if(!dapurBuckets.has(dInfo.id)){
+      dapurBuckets.set(dInfo.id, { id: dInfo.id, nama: dInfo.nama, byKat: new Map(), katOrder: [] });
+      dapurOrder.push(dInfo.id);
+    }
+    let bucket = dapurBuckets.get(dInfo.id);
+    let katNama = kategoriMenuPelayan(m);
+    let katKey = katNama.toLowerCase();
+    if(!bucket.byKat.has(katKey)){
+      bucket.byKat.set(katKey, { nama: katNama, items: [] });
+      bucket.katOrder.push(katKey);
+    }
+    bucket.byKat.get(katKey).items.push(m);
+  });
+  let groups = [];
+  dapurOrder.forEach(did => {
+    let bucket = dapurBuckets.get(did);
+    if(!bucket || !bucket.katOrder.length) return;
+    let cfgList = Array.isArray(katMap[did]) ? katMap[did] : [];
+    let orderedKatKeys = [];
+    let seenKat = new Set();
+    cfgList.forEach(cn => {
+      let ck = String(cn || '').trim().toLowerCase();
+      if(ck && bucket.byKat.has(ck) && !seenKat.has(ck)){
+        seenKat.add(ck);
+        orderedKatKeys.push(ck);
+      }
+    });
+    bucket.katOrder.forEach(ck => {
+      if(!seenKat.has(ck)){ seenKat.add(ck); orderedKatKeys.push(ck); }
+    });
+    let categories = orderedKatKeys.map(ck => bucket.byKat.get(ck)).filter(c => c && c.items.length > 0);
+    if(categories.length > 0){
+      groups.push({ id: bucket.id, nama: bucket.nama, categories });
+    }
+  });
+  let totalDapurToko = Math.max(dapurs.length, groups.length);
+  return { totalDapurToko, groups };
 }
 
 if(!KODE){ location.href = 'masuk.html'; }
@@ -2094,6 +2273,7 @@ else {
       bukaGatePelayan();
       let _pv = _bacaPelayanView();
       _pelayanRestoringView = true;
+      if(_pv.dapurMenu) dapurMenuPelayanAktif = String(_pv.dapurMenu);
       if(_pv.katMenu) katMenuPelayanAktif = String(_pv.katMenu);
       let _cariPelEl = document.getElementById('cariMenuPelayan');
       if(_cariPelEl && _pv.cari) _cariPelEl.value = String(_pv.cari);

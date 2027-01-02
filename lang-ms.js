@@ -2554,7 +2554,13 @@
       lap_varian_col_modal:'Kos Bahan',
       lap_varian_col_untung:'Untung Varian',
       kosong_lap_varian_list:'Belum ada jualan varian berbayar pada tempoh ini.',
-      lap_varian_multi_note:'Jualan varian diasingkan ikut mata wang kedai (Rp dan RM tidak pernah dicampur bersama).'
+      lap_varian_multi_note:'Jualan varian diasingkan ikut mata wang kedai (Rp dan RM tidak pernah dicampur bersama).',
+      kp_semua_dapur:'Semua Dapur',
+      kp_semua_kategori:'Semua Kategori',
+      kp_label_dapur:'Dapur',
+      kp_label_kategori:'Kategori',
+      kp_kategori_lainnya:'Lain-lain',
+      kp_kosong_filter_pelayan_hint:'Cuba ubah kata kunci atau pilih Semua Dapur dan Semua Kategori.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("ms", DATA);

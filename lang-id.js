@@ -2554,7 +2554,13 @@
       lap_varian_col_modal:'Modal Bahan',
       lap_varian_col_untung:'Untung Varian',
       kosong_lap_varian_list:'Belum ada penjualan varian berbayar pada periode ini.',
-      lap_varian_multi_note:'Omzet varian dipisah per mata uang toko (Rp dan RM tidak pernah dijumlahkan bersama).'
+      lap_varian_multi_note:'Omzet varian dipisah per mata uang toko (Rp dan RM tidak pernah dijumlahkan bersama).',
+      kp_semua_dapur:'Semua Dapur',
+      kp_semua_kategori:'Semua Kategori',
+      kp_label_dapur:'Dapur',
+      kp_label_kategori:'Kategori',
+      kp_kategori_lainnya:'Lainnya',
+      kp_kosong_filter_pelayan_hint:'Coba ubah kata kunci atau pilih Semua Dapur dan Semua Kategori.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("id", DATA);

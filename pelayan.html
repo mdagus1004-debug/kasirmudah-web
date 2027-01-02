@@ -134,9 +134,16 @@
           <h2 id="txtMenu" data-i18n="menu">Menu</h2>
           <div class="pelayan-filter-bar no-print">
             <input id="cariMenuPelayan" type="search" placeholder="Cari menu..." data-i18n-ph="cari_menu_ph" oninput="renderPelayan()">
-            <div id="katMenuPelayan" class="store-filters"></div>
+            <div id="wrapDapurMenuPelayan" class="pelayan-filter-row">
+              <span id="lblDapurMenuPelayan" class="pelayan-filter-lbl" data-i18n="kp_label_dapur">Dapur</span>
+              <div id="dapurMenuPelayan" class="store-filters"></div>
+            </div>
+            <div id="wrapKatMenuPelayan" class="pelayan-filter-row">
+              <span id="lblKatMenuPelayan" class="pelayan-filter-lbl" data-i18n="kp_label_kategori">Kategori</span>
+              <div id="katMenuPelayan" class="store-filters"></div>
+            </div>
           </div>
-          <div id="listMenuPelayan" class="pelayan-menu-grid"></div>
+          <div id="listMenuPelayan" class="menu-group-root"></div>
         </div>
       </div>
 

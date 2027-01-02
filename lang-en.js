@@ -2554,7 +2554,13 @@
       lap_varian_col_modal:'Ingredient Cost',
       lap_varian_col_untung:'Variant Profit',
       kosong_lap_varian_list:'No paid variant sales in this period.',
-      lap_varian_multi_note:'Variant revenue is separated per shop currency (Rp and RM are never added together).'
+      lap_varian_multi_note:'Variant revenue is separated per shop currency (Rp and RM are never added together).',
+      kp_semua_dapur:'All Kitchens',
+      kp_semua_kategori:'All Categories',
+      kp_label_dapur:'Kitchen',
+      kp_label_kategori:'Category',
+      kp_kategori_lainnya:'Others',
+      kp_kosong_filter_pelayan_hint:'Try changing the keyword or choose All Kitchens and All Categories.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);
