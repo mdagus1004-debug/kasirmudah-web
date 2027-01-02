@@ -11,7 +11,7 @@
     harga_modal: 'Beras - 12000 - kg\nAyam - 35000 - kg',
     kategori: 'Paket Hemat\nKopi & Teh\nGorengan',
     meja: 'Meja 1\nMeja 2\nVIP 1',
-    varian: 'Nasi Goreng Ayam: Tambah Telur +3000, Tambah Ayam +5000',
+    varian: 'Nasi Goreng: Besar +5000, Jumbo +10000, Extra Telur +3000',
     pembelian: 'Beras - 10 kg - 120000\nAyam - 2 kg - 70000',
     opname: 'Beras - 3.5 kg\nTelur - 40 pcs\nAyam - 2 kg',
   };
@@ -20,6 +20,7 @@
     jenis: 'menu',
     rows: [],
     previewed: false,
+    showAllPreview: false,
     dupMode: 'update', // 'update' | 'skip'
     autoTukarResep: true,
     busy: false,
@@ -169,12 +170,12 @@
     if(j === 'varian'){
       if(lang === 'en'){
         return isRp
-          ? 'Chicken Fried Rice: Add Egg +3000, Add Chicken +5000'
-          : 'Chicken Fried Rice: Add Egg +3, Add Chicken +5';
+          ? 'Fried Rice: Large +5000, Jumbo +10000, Extra Egg +3000'
+          : 'Fried Rice: Large +5, Jumbo +10, Extra Egg +3';
       }
       return isRp
-        ? 'Nasi Goreng Ayam: Tambah Telur +3000, Tambah Ayam +5000'
-        : 'Nasi Goreng Ayam: Tambah Telur +3, Tambah Ayam +5';
+        ? 'Nasi Goreng: Besar +5000, Jumbo +10000, Extra Telur +3000'
+        : 'Nasi Goreng: Besar +5, Jumbo +10, Extra Telur +3';
     }
     if(j === 'pembelian'){
       if(lang === 'en'){
@@ -1073,7 +1074,7 @@
     });
   }
 
-  // 6. VARIAN / TOPPING: Nasi Goreng: Pedas +0, Jumbo +5000, Ekstra Telur +4000
+  // 6. VARIAN / TOPPING: Nasi Goreng: Besar +5000, Jumbo +10000, Extra Telur +3000
   function parseListVarian(text){
     var lines = _splitLines(text);
     var menus = _getMenus();
@@ -1659,6 +1660,10 @@
       var el = document.getElementById(pair[0]);
       if(el) el.textContent = _t(pair[1], pair[2]);
     });
+    var lbMain = document.getElementById('tdLargeBatchWarnMain');
+    var lbSub = document.getElementById('tdLargeBatchWarnSub');
+    if(lbMain) lbMain.textContent = _t('td_warn_jangan_tutup', 'Jangan tutup layar sampai selesai.');
+    if(lbSub) lbSub.textContent = _t('td_warn_aman_terputus', 'Jika layar tertutup di tengah jalan, yang sudah tersimpan tetap aman.');
     updateLineCountTempelDaftar();
   }
 
@@ -1709,6 +1714,11 @@
     if(jenis === 'varian'){
       var vParts = (d.varians || []).map(function(v){
         var txt = _esc(v.nama) + ' +' + _esc(_fm(v.tambah));
+        if(Number(v.tambah) === 0){
+          txt += ' <span class="tag" style="background:#fef3c7;color:#92400e;font-size:10.5px">'
+            + _esc(_t('td_varian_gratis_warn', 'Ini gratis? Lebih pas ditulis di Catatan Pesanan saja agar daftar tambahan tidak penuh.'))
+            + '</span>';
+        }
         if(Array.isArray(v.bahan_list) && v.bahan_list.length){
           var bInfo = v.bahan_list.map(function(b){
             return _esc(b.nama) + ' ' + _esc(String(b.qty)) + (b.satuan ? ' ' + _esc(_satuanLabel(b.satuan)) : '');
@@ -1756,13 +1766,25 @@
     var sumEl = document.getElementById('tdSummaryBar');
     var optsEl = document.getElementById('tdPreviewOptions');
     var btnSave = document.getElementById('tdBtnSimpanSemua');
+    var largeWarn = document.getElementById('tdLargeBatchWarn');
     if(!wrap || !sumEl) return;
+
+    function _syncLargeBatchWarn(count){
+      if(!largeWarn) return;
+      var mainEl = document.getElementById('tdLargeBatchWarnMain');
+      var subEl = document.getElementById('tdLargeBatchWarnSub');
+      if(mainEl) mainEl.textContent = _t('td_warn_jangan_tutup', 'Jangan tutup layar sampai selesai.');
+      if(subEl) subEl.textContent = _t('td_warn_aman_terputus', 'Jika layar tertutup di tengah jalan, yang sudah tersimpan tetap aman.');
+      if(count > 50) largeWarn.classList.remove('hidden');
+      else largeWarn.classList.add('hidden');
+    }
 
     if(!_state.previewed){
       sumEl.textContent = _t('td_ringkasan_kosong', 'Tempel teks terlebih dahulu lalu tekan Pratinjau.');
       sumEl.className = 'muted';
       wrap.innerHTML = '';
       if(optsEl) optsEl.innerHTML = '';
+      _syncLargeBatchWarn(0);
       if(btnSave){
         btnSave.textContent = _t('td_btn_simpan_semua', 'Simpan Semua');
         btnSave.disabled = true;
@@ -1788,6 +1810,7 @@
       err: errCount,
     });
     sumEl.className = errCount > 0 ? 'text-danger' : 'text-success';
+    _syncLargeBatchWarn(rows.length);
 
     if(optsEl){
       var optHtml = '';
@@ -1816,8 +1839,28 @@
       return;
     }
 
-    var trHtml = rows.map(function(r, idx){
+    var PREVIEW_COMPACT_LIMIT = 30;
+    var entries = rows.map(function(r, idx){ return { r: r, idx: idx }; });
+    var isCompact = rows.length > PREVIEW_COMPACT_LIMIT && !_state.showAllPreview;
+    var hiddenCount = 0;
+    if(isCompact){
+      entries.sort(function(a, b){
+        var aErr = (!a.r.ok || (a.r.needConvert && !a.r.convertChecked)) ? 0 : 1;
+        var bErr = (!b.r.ok || (b.r.needConvert && !b.r.convertChecked)) ? 0 : 1;
+        if(aErr !== bErr) return aErr - bErr;
+        return a.idx - b.idx;
+      });
+      hiddenCount = entries.length - PREVIEW_COMPACT_LIMIT;
+      entries = entries.slice(0, PREVIEW_COMPACT_LIMIT);
+    }
+
+    var trHtml = entries.map(function(entry){
+      var r = entry.r;
+      var idx = entry.idx;
       var isErr = !r.ok || (r.needConvert && !r.convertChecked);
+      var isDupBahan = isErr && _state.jenis === 'bahan' && r.error === _t('td_err_bahan_sudah_ada', 'Nama bahan sudah ada');
+      var isDupKat = isErr && _state.jenis === 'kategori' && r.error === _t('td_err_kategori_kembar', 'Kategori sudah ada');
+      var isDupMeja = isErr && _state.jenis === 'meja' && r.error === _t('td_err_meja_sudah_ada', 'Nama meja sudah ada');
       var bg = isErr ? 'rgba(239,68,68,.09)' : (r.status === 'dup' || r.status === 'konversi' || r.status === 'convert' ? 'rgba(245,158,11,.10)' : 'transparent');
       var badge = '';
       var aksiHtml = '-';
@@ -1834,6 +1877,19 @@
         }else if(_state.jenis === 'harga_modal' && r.error === _t('td_err_bahan_tidak_ada', 'Bahan tidak ditemukan di daftar bahan')){
           aksiHtml = '<button type="button" class="btn-primary" style="min-height:28px;padding:3px 9px;font-size:11.5px;white-space:nowrap" onclick="buatBahanDariHargaModalTempel(' + idx + ')">'
             + _esc(_t('td_buat_bahan_cepat', 'Buat Bahan'))
+            + '</button>';
+        }else if(isDupBahan){
+          aksiHtml = '<div style="display:flex;flex-direction:column;gap:4px">'
+            + '<button type="button" class="btn-ghost" style="min-height:28px;padding:3px 9px;font-size:11.5px;white-space:nowrap" onclick="pakaiItemSudahAdaTempel(' + idx + ')">'
+            + _esc(_t('td_btn_pakai_ada', 'Pakai yang ada'))
+            + '</button>'
+            + '<button type="button" class="btn-primary" style="min-height:28px;padding:3px 9px;font-size:11.5px;white-space:nowrap" onclick="ubahHargaBahanSudahAdaTempel(' + idx + ')">'
+            + _esc(_t('td_btn_ubah_harga', 'Ubah harganya'))
+            + '</button>'
+            + '</div>';
+        }else if(isDupKat || isDupMeja){
+          aksiHtml = '<button type="button" class="btn-ghost" style="min-height:28px;padding:3px 9px;font-size:11.5px;white-space:nowrap" onclick="pakaiItemSudahAdaTempel(' + idx + ')">'
+            + _esc(_t('td_btn_pakai_ada', 'Pakai yang ada'))
             + '</button>';
         }
       }else if(_state.jenis === 'menu' && r.existing){
@@ -1858,6 +1914,11 @@
         if(mNamaH){
           hasil += '<br><small class="muted">' + _esc(_t('td_harga_bahan_belum_ada_tpl', 'Bahan {nama} belum ada. Buat Bahan dulu?', { nama: mNamaH })) + '</small>';
         }
+      }else if(isDupBahan || isDupKat || isDupMeja){
+        var dupNama = String((_splitFlexible(_normalisasiBarisTempel(r.raw, _state.jenis))[0] || r.raw || '')).replace(/^[-•*]\s*/, '').trim();
+        if(dupNama){
+          hasil = '<span class="text-danger">' + _esc(_t('td_dup_sudah_ada_tpl', '{nama} sudah ada. Mau pakai yang ini saja?', { nama: dupNama })) + '</span>';
+        }
       }
 
       return '<tr style="background:' + bg + ';border-bottom:1px solid var(--line-soft)">'
@@ -1868,6 +1929,15 @@
         + '</tr>';
     }).join('');
 
+    var moreHtml = '';
+    if(isCompact && hiddenCount > 0){
+      moreHtml = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-top:1px solid var(--line-soft);background:var(--surface-subtle,#f8fafc)">'
+        + '<small class="muted" style="font-weight:700">' + _esc(_t('td_preview_more_tpl', 'dan {n} baris lagi', { n: hiddenCount })) + '</small>'
+        + '<button type="button" class="btn-ghost" id="tdBtnLihatSemua" style="min-height:28px;padding:3px 10px;font-size:12px" onclick="tampilkanSemuaPratinjauTempel()">'
+        + _esc(_t('td_btn_lihat_semua', 'Lihat semua'))
+        + '</button></div>';
+    }
+
     wrap.innerHTML = '<div style="overflow-x:auto;border:1px solid var(--line-soft);border-radius:10px">'
       + '<table style="width:100%;border-collapse:collapse;text-align:left">'
       + '<thead><tr style="border-bottom:1px solid var(--line-soft);background:var(--surface-subtle,#f8fafc)">'
@@ -1875,7 +1945,7 @@
       + '<th style="padding:6px;font-size:11.5px">' + _esc(_t('td_col_hasil', 'Hasil Baca')) + '</th>'
       + '<th style="padding:6px;font-size:11.5px">' + _esc(_t('td_col_status', 'Status')) + '</th>'
       + '<th style="padding:6px;font-size:11.5px">' + _esc(_t('td_col_aksi', 'Aksi')) + '</th>'
-      + '</tr></thead><tbody>' + trHtml + '</tbody></table></div>';
+      + '</tr></thead><tbody>' + trHtml + '</tbody></table>' + moreHtml + '</div>';
 
     if(btnSave){
       if(okCount === 0){
@@ -1895,6 +1965,45 @@
         btnSave.textContent = _t('td_btn_simpan_semua', 'Simpan Semua');
         btnSave.disabled = false;
       }
+    }
+  }
+
+  function tampilkanSemuaPratinjauTempel(){
+    _state.showAllPreview = true;
+    _renderPreview();
+  }
+
+  function pakaiItemSudahAdaTempel(idx){
+    if(!_state.rows || !_state.rows[idx]) return;
+    _state.rows.splice(idx, 1);
+    var ta = document.getElementById('tdInputArea');
+    var remainingText = _state.rows.map(function(r){ return r.raw; }).join('\n');
+    if(ta) ta.value = remainingText;
+    if(_state.drafts) _state.drafts[_state.jenis] = remainingText;
+    updateLineCountTempelDaftar();
+    _renderPreview();
+  }
+
+  async function ubahHargaBahanSudahAdaTempel(idx){
+    var row = _state.rows && _state.rows[idx];
+    if(!row) return;
+    var parts = _splitFlexible(_normalisasiBarisTempel(row.raw, 'bahan'));
+    var nama = String(parts[0] || '').trim();
+    var sat = String(parts[2] || '').trim();
+    _state.rows.splice(idx, 1);
+    var ta = document.getElementById('tdInputArea');
+    var curLeft = _state.rows.map(function(r){ return r.raw; }).join('\n');
+    if(ta) ta.value = curLeft;
+    if(_state.drafts) _state.drafts.bahan = curLeft;
+    var curHargaDraft = (_state.drafts && _state.drafts.harga_modal) || '';
+    var newLine = sat ? (nama + ' - - ' + sat) : (nama + ' - ');
+    var existingLines = _splitLines(curHargaDraft);
+    var merged = existingLines.concat([newLine]).join('\n');
+    if(_state.drafts) _state.drafts.harga_modal = merged;
+    if(_state.previewedByTab) _state.previewedByTab.harga_modal = false;
+    await pilihJenisTempelDaftar('harga_modal');
+    if(ta && typeof ta.focus === 'function'){
+      try{ ta.focus(); }catch(_){}
     }
   }
 
@@ -1971,6 +2080,7 @@
     if(ta) ta.value = (_state.drafts && _state.drafts[jenis]) || '';
     _state.rows = [];
     _state.previewed = false;
+    _state.showAllPreview = false;
     var msg = document.getElementById('tdStatusMsg');
     if(msg){ msg.textContent = ''; msg.className = 'muted'; }
     _renderTabs();
@@ -2007,6 +2117,7 @@
     if(_state.previewedByTab) _state.previewedByTab[_state.jenis] = false;
     _state.rows = [];
     _state.previewed = false;
+    _state.showAllPreview = false;
     var msg = document.getElementById('tdStatusMsg');
     if(msg){ msg.textContent = ''; msg.className = 'muted'; }
     updateLineCountTempelDaftar();
@@ -2065,6 +2176,7 @@
     }
     _state.rows = _parseCurrentJenis(text);
     _state.previewed = true;
+    _state.showAllPreview = false;
     if(_state.previewedByTab) _state.previewedByTab[_state.jenis] = true;
     _renderPreview();
   }
@@ -2715,6 +2827,9 @@
     window.updateLineCountOpname = updateLineCountOpname;
     window.buatBahanDariResepTempel = buatBahanDariResepTempel;
     window.buatBahanDariHargaModalTempel = buatBahanDariHargaModalTempel;
+    window.tampilkanSemuaPratinjauTempel = tampilkanSemuaPratinjauTempel;
+    window.pakaiItemSudahAdaTempel = pakaiItemSudahAdaTempel;
+    window.ubahHargaBahanSudahAdaTempel = ubahHargaBahanSudahAdaTempel;
     // Ekspor helper parser untuk uji otomatis
     window._tdParsers = {
       parseHargaTempel: parseHargaTempel,
