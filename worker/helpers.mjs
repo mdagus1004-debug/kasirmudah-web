@@ -392,6 +392,16 @@ const FRIENDLY_ERROR_MESSAGES = {
     id: 'Permintaan tidak ditemukan.',
     en: 'Request not found.',
   },
+  schema_error: {
+    ms: 'Peraturan pangkalan data belum dikemas kini (masalah skema). Hubungi admin untuk jalankan migrasi.',
+    id: 'Aturan database belum diperbarui (masalah skema). Hubungi admin untuk jalankan migrasi.',
+    en: 'Database rules are not updated yet (schema mismatch). Contact admin to run migration.',
+  },
+  data_error: {
+    ms: 'Data ditolak kerana bercanggah dengan peraturan simpanan. Semak semula isian kamu.',
+    id: 'Data ditolak karena bentrok dengan aturan penyimpanan. Periksa kembali isian kamu.',
+    en: 'Data was rejected by storage rules. Please check your input.',
+  },
 };
 
 function normalizeLangCode(raw) {

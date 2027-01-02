@@ -129,5 +129,56 @@ await check('3. sendServerErrorAlertTelegram pakai format Indonesia, log D1 teta
   }
 });
 
+await check('4. Klasifikasi CHECK/no such column/UNIQUE terpisah dari SERVICE_UNAVAILABLE', () => {
+  const checkErr = "D1_ERROR: CHECK constraint failed: cara_stok IN ('porsi', 'resep'): SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_CHECK)";
+  assert.equal(
+    translateErrorMessage(checkErr, '/api/menu/create', 'GENERIC_ERROR', 'id'),
+    'Aturan database belum diperbarui (masalah skema). Hubungi admin untuk jalankan migrasi.'
+  );
+  const checkAlert = formatTelegramErrorAlert({
+    kode_kedai: 'KM-CYHF-SGH4',
+    waktu: '2027-01-02T08:23:00.505Z',
+    endpoint: 'POST /api/menu/create',
+    error: checkErr,
+  });
+  assert.equal(checkAlert.includes('tidak dapat dijangkau'), false, 'CHECK constraint tidak boleh dibilang D1 mati');
+  assert.ok(checkAlert.includes('CHECK constraint failed cara_stok'));
+  assert.ok(checkAlert.includes('migrasi'));
+
+  const noColAlert = formatTelegramErrorAlert({
+    kode_kedai: 'KM-CYHF-SGH4',
+    waktu: '2027-01-02T08:23:00.505Z',
+    endpoint: 'POST /api/menu/create',
+    error: 'D1_ERROR: no such column: ambang_menipis',
+  });
+  assert.equal(noColAlert.includes('tidak dapat dijangkau'), false);
+  assert.ok(noColAlert.includes('no such column ambang_menipis'));
+
+  const uniqAlert = formatTelegramErrorAlert({
+    kode_kedai: 'KM-CYHF-SGH4',
+    waktu: '2027-01-02T08:23:00.505Z',
+    endpoint: 'POST /api/menu/create',
+    error: 'D1_ERROR: UNIQUE constraint failed: menus.id: SQLITE_CONSTRAINT',
+  });
+  assert.equal(uniqAlert.includes('tidak dapat dijangkau'), false);
+  assert.ok(uniqAlert.includes('UNIQUE constraint failed menus.id'));
+
+  const downAlert = formatTelegramErrorAlert({
+    kode_kedai: 'KM-CYHF-SGH4',
+    waktu: '2027-01-02T08:23:00.505Z',
+    endpoint: 'POST /api/menu/create',
+    error: 'D1 connection failed: timeout',
+  });
+  assert.ok(downAlert.includes('tidak dapat dijangkau'));
+
+  const kvDownAlert = formatTelegramErrorAlert({
+    kode_kedai: 'KM-CYHF-SGH4',
+    waktu: '2027-01-02T08:23:00.505Z',
+    endpoint: 'POST /api/menu/create',
+    error: 'Service unavailable',
+  });
+  assert.ok(kvDownAlert.includes('tidak dapat dijangkau'));
+});
+
 console.log(`=== RINGKASAN error-messages: ${passed}/${passed + failed} lulus ===`);
 if (failed > 0) process.exit(1);
