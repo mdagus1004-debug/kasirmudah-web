@@ -7862,6 +7862,9 @@ await window.syncPajakDariServer(KODE);
 if(typeof window.syncMenuVarianDariServer === 'function'){
 await window.syncMenuVarianDariServer(KODE);
 }
+if(typeof window.syncMenuKategoriDariServer === 'function'){
+await window.syncMenuKategoriDariServer(KODE);
+}
 if(typeof window.syncHematWritesDariServer === 'function'){
 await window.syncHematWritesDariServer(KODE);
 }
@@ -8402,3 +8405,63 @@ if(typeof window !== 'undefined'){
     return { busy: false };
   };
 }
+
+const DEFAULT_MENU_KATEGORI_LIST = ['Makanan', 'Minuman', 'Snack', 'Dessert', 'Lainnya'];
+function normalisasiDaftarKategoriMenu(list){
+  let out = [];
+  let seen = {};
+  (Array.isArray(list) ? list : []).forEach(function(item){
+    let s = String(item || '').trim().slice(0, 60);
+    if(!s) return;
+    let key = s.toLowerCase();
+    if(seen[key]) return;
+    seen[key] = true;
+    out.push(s);
+  });
+  return out;
+}
+function getMenuKategoriListBos(){
+  let kode = String(KODE || '').trim().toUpperCase();
+  let raw = null;
+  if(kode){
+    try{
+      let s = localStorage.getItem('km_menu_kategori_' + kode);
+      if(s) raw = JSON.parse(s);
+    }catch(_){}
+  }
+  let base = Array.isArray(raw) && raw.length ? raw : DEFAULT_MENU_KATEGORI_LIST;
+  return normalisasiDaftarKategoriMenu(base);
+}
+function renderDatalistKategoriMenu(list){
+  let dl = (typeof document !== 'undefined') ? document.getElementById('menuKategoriList') : null;
+  if(!dl) return;
+  let items = normalisasiDaftarKategoriMenu(Array.isArray(list) && list.length ? list : getMenuKategoriListBos());
+  while(dl.firstChild) dl.removeChild(dl.firstChild);
+  items.forEach(function(kat){
+    let opt = document.createElement('option');
+    opt.value = kat;
+    dl.appendChild(opt);
+  });
+}
+async function syncMenuKategoriDariServer(kodeOverride){
+  let kode = String(kodeOverride || KODE || '').trim().toUpperCase();
+  let list = getMenuKategoriListBos();
+  if(kode && typeof window !== 'undefined' && typeof window.bacaSettingServer === 'function'){
+    try{
+      let srv = await window.bacaSettingServer('menu_kategori', kode);
+      let arr = Array.isArray(srv) ? srv : (srv && Array.isArray(srv.list) ? srv.list : null);
+      if(arr && arr.length){
+        list = normalisasiDaftarKategoriMenu(DEFAULT_MENU_KATEGORI_LIST.concat(arr));
+        try{ localStorage.setItem('km_menu_kategori_' + kode, JSON.stringify(list)); }catch(_){}
+      }
+    }catch(_){}
+  }
+  renderDatalistKategoriMenu(list);
+  return list;
+}
+if(typeof window !== 'undefined'){
+  window.getMenuKategoriListBos = getMenuKategoriListBos;
+  window.renderDatalistKategoriMenu = renderDatalistKategoriMenu;
+  window.syncMenuKategoriDariServer = syncMenuKategoriDariServer;
+}
+

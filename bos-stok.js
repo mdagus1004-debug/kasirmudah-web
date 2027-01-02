@@ -2950,6 +2950,23 @@ if(typeof window !== 'undefined'){
   window.renderLaporanSelisihBahanBos = renderLaporanSelisihBahanBos;
   window.tutupModalHargaBahanBos = tutupModalHargaBahanBos;
   window.simpanHargaBahanModalBos = simpanHargaBahanModalBos;
+  window.getOpnameKandidatBos = function(){
+    return {
+      tanggal: (_opnameKandidat && _opnameKandidat.tanggal) || '',
+      bahan: (_opnameKandidat && Array.isArray(_opnameKandidat.bahan)) ? _opnameKandidat.bahan : [],
+      menus: (_opnameKandidat && Array.isArray(_opnameKandidat.menus)) ? _opnameKandidat.menus : [],
+    };
+  };
+  window.terapkanItemTempelOpname = function(entries){
+    if(!Array.isArray(entries) || !entries.length) return;
+    entries.forEach(function(en){
+      if(!en || !en.tipe || !en.id) return;
+      var key = en.tipe + ':' + en.id;
+      var prev = _opnameInput[key] || { fisik: '', alasan: '' };
+      _opnameInput[key] = { fisik: String(en.fisik), alasan: prev.alasan || '' };
+    });
+    renderOpnameModalLists();
+  };
 }
 
 // PAKET-H: LAPORAN SELISIH BAHAN TEORI VS NYATA (HANYA BACA)

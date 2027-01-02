@@ -875,4 +875,37 @@ if(typeof window !== 'undefined'){
   window.bukaModalBatalBayar = bukaModalBatalBayar;
   window.tutupModalBatalBayar = tutupModalBatalBayar;
   window.konfirmBatalBayarBos = konfirmBatalBayarBos;
+  window.terapkanItemTempelPembelian = function(items){
+    if(!Array.isArray(items) || !items.length) return;
+    var mapped = items.map(function(it){
+      if(it.is_new || it.bahan_id === '__new__'){
+        return {
+          bahan_id: '__new__',
+          qty: String(it.qty || ''),
+          harga_satuan: String(it.harga_satuan || ''),
+          nama_baru: String(it.nama_baru || '').slice(0, 120),
+          satuan_baru: String(it.satuan_baru || it.satuan || ''),
+          ambang_menipis: '',
+          _ambTouched: false,
+        };
+      }
+      return {
+        bahan_id: String(it.bahan_id || ''),
+        qty: String(it.qty || ''),
+        harga_satuan: String(it.harga_satuan || ''),
+        nama_baru: '',
+        satuan_baru: '',
+        ambang_menipis: '',
+        _ambTouched: false,
+      };
+    });
+    // Ganti baris kosong default jika hanya 1 baris kosong; selain itu tambahkan
+    var isSingleEmpty = _pmbBarisDraft.length === 1
+      && (!_pmbBarisDraft[0].bahan_id || _pmbBarisDraft[0].bahan_id === '__new__')
+      && !String(_pmbBarisDraft[0].qty || '').trim()
+      && !String(_pmbBarisDraft[0].harga_satuan || '').trim()
+      && !String(_pmbBarisDraft[0].nama_baru || '').trim();
+    _pmbBarisDraft = isSingleEmpty ? mapped : _pmbBarisDraft.concat(mapped);
+    renderBarisPembelian();
+  };
 }

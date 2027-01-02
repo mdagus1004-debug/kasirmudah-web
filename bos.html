@@ -691,6 +691,13 @@
             </span>
             <span class="bos-hub-btn">Lihat ›</span>
           </button>
+          <button type="button" class="bos-hub-row" id="btnBukaTempelDaftarHub" onclick="bukaModalTempelDaftar('menu')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title" data-i18n="td_hub_title">Tempel Daftar</b>
+              <small class="bos-hub-meta muted" data-i18n="td_hub_meta">Tempel dari WA / Meta AI (Menu, Bahan, Resep, Harga Beli Bahan, Kategori, Meja, Varian)</small>
+            </span>
+            <span class="bos-hub-btn" data-i18n="td_hub_btn">Buka ›</span>
+          </button>
         </div>
       </section>
 
@@ -711,7 +718,7 @@
         <div class="card" id="rakitMejaCard">
           <h2><span>4. <span data-i18n="meja">Meja</span></span> <span class="tag" id="countMeja"></span></h2>
           <p class="muted" id="infoJatahMeja"></p>
-          <div class="row"><input id="inMeja" data-i18n-ph="nama_meja" placeholder="Nama Meja"><button class="btn-primary" onclick="tambah('mejas')" id="btnTambahMeja" data-i18n="tambah">Tambah</button></div>
+          <div class="row"><input id="inMeja" data-i18n-ph="nama_meja" placeholder="Nama Meja"><button class="btn-primary" onclick="tambah('mejas')" id="btnTambahMeja" data-i18n="tambah">Tambah</button><button type="button" class="btn-ghost" onclick="bukaModalTempelDaftar('meja')" id="btnTempelMeja" data-i18n="td_btn_tempel_banyak" style="white-space:nowrap">Tempel Banyak</button></div>
           <button class="btn-lock" onclick="beliTambah('meja')" data-i18n="beli_tambah_meja">🔒 Tambah Kuota Meja (+15)</button>
           <div id="listMeja" style="margin-top:8px"></div>
         </div>
@@ -2209,6 +2216,20 @@
     </div>
     <p class="muted" style="margin:4px 0 10px;font-size:12.5px" data-i18n="opname_hint">Baris yang tidak diisi tidak dihitung dan stoknya tidak diubah.</p>
     <div id="opnameStepInput">
+      <div style="display:flex;justify-content:flex-end;margin:6px 0">
+        <button type="button" class="btn-ghost bos-btn-30" id="btnToggleTempelOpname" onclick="togglePanelTempelOpname()" style="padding:4px 10px;font-size:12px" data-i18n="td_btn_tempel_wa">Tempel dari WA</button>
+      </div>
+      <div id="opnameTempelPanel" class="hidden" style="border:1px dashed var(--line-soft);border-radius:10px;padding:10px;margin-bottom:10px;background:var(--surface-subtle,#f8fafc)">
+        <p id="opnameTempelHint" class="muted" style="margin:0 0 6px;font-size:12px" data-i18n="td_hint_opname">Hanya mengisi angka fisik di dalam formulir Stok Opname. Tidak langsung disimpan ke database. Format: Nama Bahan/Menu - Qty Satuan.</p>
+        <textarea id="opnameTempelInput" rows="3" style="width:100%;font-family:inherit;font-size:12.5px" placeholder="Beras - 3.5 kg&#10;Telur - 40 pcs"></textarea>
+        <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">
+          <button type="button" class="btn-ghost bos-btn-30" id="btnOpnameTempelPrompt" onclick="salinPromptMetaAi('opname')" style="padding:4px 10px;font-size:12px" data-i18n="td_btn_salin_prompt">Salin Perintah untuk Meta AI</button>
+          <button type="button" class="btn-ghost bos-btn-30" id="btnOpnameTempelPratinjau" onclick="pratinjauTempelOpname()" style="padding:4px 10px;font-size:12px" data-i18n="td_btn_pratinjau">Pratinjau</button>
+          <button type="button" class="btn-primary bos-btn-30" id="btnOpnameTempelTerapkan" onclick="terapkanTempelOpname()" disabled style="padding:4px 10px;font-size:12px" data-i18n="td_btn_terapkan_opname">Isi Hitungan Opname</button>
+        </div>
+        <div id="opnameTempelPreview" style="margin-top:6px"></div>
+        <p id="opnameTempelMsg" class="muted" style="margin:6px 0 0;font-size:12px"></p>
+      </div>
       <h3 style="margin:10px 0 6px;font-size:14px" data-i18n="stok_tab_bahan">Bahan</h3>
       <div id="opnameListBahan" style="display:flex;flex-direction:column;gap:8px"></div>
       <h3 style="margin:16px 0 6px;font-size:14px" data-i18n="stok_tab_porsi">Porsi Siap</h3>
@@ -2342,7 +2363,25 @@
     </div>
     <div class="resep-builder-head" style="margin-top:6px">
       <b data-i18n="pmb_daftar_bahan_lbl">Daftar Bahan</b>
-      <button type="button" class="btn-ghost resep-add-btn" id="btnTambahBarisPembelianAtas" onclick="tambahBarisPembelian()" data-i18n="pmb_tambah_baris">+ Tambah Baris Bahan</button>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" class="btn-ghost resep-add-btn" id="btnToggleTempelNota" onclick="togglePanelTempelNota()" data-i18n="td_btn_tempel_wa">Tempel dari WA</button>
+        <button type="button" class="btn-ghost resep-add-btn" id="btnTambahBarisPembelianAtas" onclick="tambahBarisPembelian()" data-i18n="pmb_tambah_baris">+ Tambah Baris Bahan</button>
+      </div>
+    </div>
+    <div id="pmbTempelPanel" class="hidden" style="border:1px dashed var(--line-soft);border-radius:10px;padding:10px;margin:6px 0;background:var(--surface-subtle,#f8fafc)">
+      <p id="pmbTempelHint" class="muted" style="margin:0 0 6px;font-size:12px" data-i18n="td_hint_pembelian">Hanya mengisi baris item di dalam formulir Nota Pembelian. Tidak langsung disimpan ke database. Format: Nama Bahan - Qty Satuan - Total Harga.</p>
+      <textarea id="pmbTempelInput" rows="3" style="width:100%;font-family:inherit;font-size:12.5px" placeholder="Beras - 10 kg - 120000&#10;Telur - 2 kg - 56000"></textarea>
+      <label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;cursor:pointer">
+        <input type="checkbox" id="chkPmbTempelAllowNew" style="width:auto;min-height:auto" onchange="onToggleAllowNewNota(this.checked)">
+        <span id="lblPmbTempelAllowNew" data-i18n="td_btn_buat_bahan_baru_nota">Izinkan bahan baru otomatis</span>
+      </label>
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">
+        <button type="button" class="btn-ghost bos-btn-30" id="btnPmbTempelPrompt" onclick="salinPromptMetaAi('pembelian')" style="padding:4px 10px;font-size:12px" data-i18n="td_btn_salin_prompt">Salin Perintah untuk Meta AI</button>
+        <button type="button" class="btn-ghost bos-btn-30" id="btnPmbTempelPratinjau" onclick="pratinjauTempelNota()" style="padding:4px 10px;font-size:12px" data-i18n="td_btn_pratinjau">Pratinjau</button>
+        <button type="button" class="btn-primary bos-btn-30" id="btnPmbTempelTerapkan" onclick="terapkanTempelNota()" disabled style="padding:4px 10px;font-size:12px" data-i18n="td_btn_terapkan_nota">Isi Baris Nota</button>
+      </div>
+      <div id="pmbTempelPreview" style="margin-top:6px"></div>
+      <p id="pmbTempelMsg" class="muted" style="margin:6px 0 0;font-size:12px"></p>
     </div>
     <div id="pmbItemsWrap" style="display:flex;flex-direction:column;gap:6px;margin-top:6px"></div>
     <button type="button" class="btn-ghost resep-add-btn resep-add-btn-bottom" id="btnTambahBarisPembelianBawah" style="margin-top:6px" onclick="tambahBarisPembelian()" data-i18n="pmb_tambah_baris">+ Tambah Baris Bahan</button>
@@ -3470,13 +3509,50 @@ function logoutBos(){
 function terjemahBos(){
   try{
     if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
+    if(typeof window.refreshBahasaTempelDaftar === 'function') window.refreshBahasaTempelDaftar();
   }catch(e){}
 }
-window.kmMuatSetelahBahasa(['bos.js?v=14.6'], function(){
+window.kmMuatSetelahBahasa(['bos.js?v=14.6', 'bos-tempel.js?v=1.0'], function(){
   tampilMataUangBos();
   terjemahBos();
 });
 </script>
+<div id="modalTempelDaftarBos" class="modal modal-sheet no-print" role="dialog" aria-modal="true" onclick="if(event.target===this)tutupModalTempelDaftar()">
+  <div class="modal-box" style="max-width:760px;max-height:92vh;overflow-y:auto;text-align:left">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+      <h2 id="tdModalTitle" style="margin:0;font-size:18px" data-i18n="td_modal_judul">Tempel Daftar (WA / Meta AI)</h2>
+      <button type="button" class="btn-ghost bos-btn-32" id="tdBtnTutup" style="padding:4px 10px" onclick="tutupModalTempelDaftar()" data-i18n="td_btn_tutup">Tutup</button>
+    </div>
+    <p id="tdModalSub" class="muted" style="margin:0 0 10px;font-size:12.5px" data-i18n="td_modal_sub">Salin daftar dari WhatsApp atau hasil Meta AI, tempel di bawah, periksa pratinjau, lalu simpan. Tanpa AI berbayar di dalam aplikasi.</p>
+    <div id="tdTabsWrap" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
+    <div style="border:1px solid var(--line-soft);border-radius:10px;padding:10px;background:var(--surface-subtle,#f8fafc);margin-bottom:10px">
+      <p id="tdFormatHint" style="margin:0 0 6px;font-size:12.5px;line-height:1.45"></p>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">
+        <small id="tdLblContoh" class="muted" style="font-weight:700" data-i18n="td_lbl_contoh">Contoh Format</small>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn-ghost bos-btn-30" id="tdBtnSalinContoh" style="padding:3px 9px;font-size:11.5px" onclick="salinContohTempelDaftar()" data-i18n="td_btn_salin_contoh">Salin Contoh</button>
+          <button type="button" class="btn-ghost bos-btn-30" id="tdBtnPakaiContoh" style="padding:3px 9px;font-size:11.5px" onclick="pakaiContohTempelDaftar()" data-i18n="td_btn_pakai_contoh">Isi ke Kotak</button>
+          <button type="button" class="btn-primary bos-btn-30" id="tdBtnSalinPrompt" style="padding:3px 10px;font-size:11.5px" onclick="salinPromptMetaAi()" data-i18n="td_btn_salin_prompt">Salin Perintah untuk Meta AI</button>
+        </div>
+      </div>
+      <pre id="tdContohText" style="margin:0;padding:8px;border-radius:8px;background:#fff;border:1px solid var(--line-soft);font-size:12px;line-height:1.45;white-space:pre-wrap;font-family:inherit"></pre>
+    </div>
+    <label for="tdInputArea" id="tdLblInput" data-i18n="td_lbl_input">Tempel daftar di sini (satu baris per data)</label>
+    <textarea id="tdInputArea" rows="6" style="width:100%;margin-top:4px;font-family:inherit;font-size:13px" data-i18n-ph="td_ph_input" placeholder="Tempel hasil salinan dari WA / Meta AI di sini..."></textarea>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" class="btn-primary" id="tdBtnPratinjau" onclick="pratinjauTempelDaftar()" data-i18n="td_btn_pratinjau">Pratinjau</button>
+      <button type="button" class="btn-ghost" id="tdBtnBersihkan" onclick="bersihkanTempelDaftar()" data-i18n="td_btn_bersihkan">Bersihkan</button>
+    </div>
+    <p id="tdSummaryBar" class="muted" style="margin:10px 0 6px;font-size:12.5px;font-weight:700"></p>
+    <div id="tdPreviewOptions"></div>
+    <div id="tdPreviewWrap" style="margin-top:6px"></div>
+    <p id="tdStatusMsg" class="muted" style="margin:10px 0 0;font-size:12.5px;min-height:18px"></p>
+    <div class="row" style="gap:8px;margin-top:14px">
+      <button type="button" class="btn-ghost" id="tdBtnBatal" onclick="tutupModalTempelDaftar()" data-i18n="td_btn_batal">Batal</button>
+      <button type="button" class="btn-primary" id="tdBtnSimpanSemua" onclick="simpanSemuaTempelDaftar()" disabled data-i18n="td_btn_simpan_semua">Simpan Semua</button>
+    </div>
+  </div>
+</div>
 <div id="modalMigrasiPinBos" class="modal no-print" role="dialog" aria-modal="true" style="z-index:9999">
   <div class="modal-box" style="max-width:420px;text-align:left">
     <h3 id="migPinJudulBos" style="margin:0 0 8px">Keamanan PIN Bos</h3>
