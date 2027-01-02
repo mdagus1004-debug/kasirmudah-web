@@ -2416,6 +2416,10 @@
       td_meta_prompt_varian:'Please tidy this variant list into Menu Name: Variant +Price, Variant +Price format, 1 line 1 menu.',
       td_meta_prompt_pembelian:'Please tidy this purchase note into Ingredient Name - Qty Unit - TotalPrice format, 1 line 1 item.',
       td_meta_prompt_opname:'Please tidy this remaining item list into Item Name - Qty Unit format, 1 line 1 item.',
+      td_btn_simpan_hijau_tpl:'Save Green Rows Only ({n})',
+      td_btn_buat_bahan_tpl:'Create {nama} Ingredient',
+      td_buat_bahan_ok:'Ingredient "{nama}" added (not counted yet, purchase price can be added later).',
+      td_simpan_hijau_ok:'Saved {ok} green rows. {sisa} red rows remain in the box to fix.',
 
       // 1-page guide per role (Group 2 Item 5)
       pp_btn_cara_pakai:'How to Use',

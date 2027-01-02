@@ -2416,6 +2416,10 @@
       td_meta_prompt_varian:'Tolong rapikan daftar varian ini jadi format Nama Menu: Varian +Harga, Varian +Harga, 1 baris 1 menu.',
       td_meta_prompt_pembelian:'Tolong rapikan nota belanja ini jadi format Nama Bahan - Qty Satuan - TotalHarga, 1 baris 1 barang.',
       td_meta_prompt_opname:'Tolong rapikan daftar sisa barang ini jadi format Nama Barang - Qty Satuan, 1 baris 1 barang.',
+      td_btn_simpan_hijau_tpl:'Simpan yang Hijau Saja ({n})',
+      td_btn_buat_bahan_tpl:'Buat Bahan {nama}',
+      td_buat_bahan_ok:'Bahan "{nama}" berhasil ditambahkan (belum dihitung, harga beli bisa diisi nanti).',
+      td_simpan_hijau_ok:'Berhasil menyimpan {ok} baris hijau. {sisa} baris merah masih tersisa di kotak untuk diperbaiki.',
 
       // Panduan 1 halaman per peran (Kelompok 2 Nomor 5)
       pp_btn_cara_pakai:'Cara Pakai',

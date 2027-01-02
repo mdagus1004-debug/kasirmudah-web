@@ -23,6 +23,8 @@
     dupMode: 'update', // 'update' | 'skip'
     autoTukarResep: true,
     busy: false,
+    drafts: { menu: '', bahan: '', resep: '', harga_modal: '', kategori: '', meja: '', varian: '' },
+    previewedByTab: {},
   };
 
   var _notaState = {
@@ -698,6 +700,8 @@
       }
       var rincian = [];
       var seenBahan = {};
+      var missingBahan = [];
+      var missingSeen = {};
       for(var i = 0; i < segs.length; i++){
         var seg = segs[i];
         var m = seg.match(/^(.+?)\s+([0-9]+(?:[.,][0-9]+)?)\s+([a-zA-Z]+)$/);
@@ -718,8 +722,12 @@
         }
         var bahan = bahanByName[_normName(bNama)];
         if(!bahan){
-          row.error = _t('td_err_bahan_tidak_ada', 'Bahan tidak ditemukan di daftar bahan') + ': ' + bNama;
-          return row;
+          var missKey = _normName(bNama);
+          if(!missingSeen[missKey]){
+            missingSeen[missKey] = true;
+            missingBahan.push({ nama: bNama.slice(0, 120), satuan: _normSatuan(satRaw) });
+          }
+          continue;
         }
         if(seenBahan[bahan.id]){
           row.error = _t('td_err_bahan_duplikat_resep', 'Bahan ganda dalam satu resep') + ': ' + bahan.nama;
@@ -739,6 +747,11 @@
           satuan: satCanon,
           satuan_db: satBahan,
         });
+      }
+      if(missingBahan.length > 0){
+        row.missingBahan = missingBahan;
+        row.error = _t('td_err_bahan_tidak_ada', 'Bahan tidak ditemukan di daftar bahan') + ': ' + missingBahan.map(function(x){ return x.nama; }).join(', ');
+        return row;
       }
       seenMenu[menu.id] = true;
       var cara = String(menu.cara_stok || 'porsi').trim().toLowerCase();
@@ -983,6 +996,10 @@
   }
 
   function updateLineCountTempelDaftar(){
+    var ta = document.getElementById('tdInputArea');
+    if(ta && _state.drafts && _state.jenis){
+      _state.drafts[_state.jenis] = ta.value;
+    }
     return _updateLineCount('tdInputArea', 'tdLineCount');
   }
 
@@ -1036,7 +1053,10 @@
       sumEl.className = 'muted';
       wrap.innerHTML = '';
       if(optsEl) optsEl.innerHTML = '';
-      if(btnSave) btnSave.disabled = true;
+      if(btnSave){
+        btnSave.textContent = _t('td_btn_simpan_semua', 'Simpan Semua');
+        btnSave.disabled = true;
+      }
       return;
     }
 
@@ -1079,7 +1099,10 @@
 
     if(!rows.length){
       wrap.innerHTML = '';
-      if(btnSave) btnSave.disabled = true;
+      if(btnSave){
+        btnSave.textContent = _t('td_btn_simpan_semua', 'Simpan Semua');
+        btnSave.disabled = true;
+      }
       return;
     }
 
@@ -1090,6 +1113,15 @@
       var aksiHtml = '-';
       if(isErr){
         badge = '<span class="tag" style="background:#fee2e2;color:#b91c1c">' + _esc(_t('td_status_error', 'Perlu perbaikan')) + '</span>';
+        if(_state.jenis === 'resep' && Array.isArray(r.missingBahan) && r.missingBahan.length){
+          aksiHtml = '<div style="display:flex;flex-direction:column;gap:4px">'
+            + r.missingBahan.map(function(mb, mIdx){
+              return '<button type="button" class="btn-primary" style="min-height:28px;padding:3px 9px;font-size:11.5px;white-space:nowrap" onclick="buatBahanDariResepTempel(' + idx + ',' + mIdx + ',this)">'
+                + _esc(_t('td_btn_buat_bahan_tpl', 'Buat Bahan {nama}', { nama: mb.nama }))
+                + '</button>';
+            }).join('')
+            + '</div>';
+        }
       }else if(_state.jenis === 'menu' && r.existing){
         badge = '<span class="tag" style="background:#fef3c7;color:#92400e">' + _esc(r.action === 'skip' ? _t('td_status_skip', 'Lewati') : _t('td_status_update', 'Perbarui harga')) + '</span>';
         aksiHtml = '<select style="min-height:30px;padding:2px 6px;font-size:12px" onchange="ubahAksiDupMenuTempel(' + idx + ', this.value)">'
@@ -1127,7 +1159,25 @@
       + '<th style="padding:6px;font-size:11.5px">' + _esc(_t('td_col_aksi', 'Aksi')) + '</th>'
       + '</tr></thead><tbody>' + trHtml + '</tbody></table></div>';
 
-    if(btnSave) btnSave.disabled = (okCount === 0 || errCount > 0);
+    if(btnSave){
+      if(okCount === 0){
+        btnSave.textContent = _t('td_btn_simpan_semua', 'Simpan Semua');
+        btnSave.disabled = true;
+        if(errCount > 0){
+          var msgEl = document.getElementById('tdStatusMsg');
+          if(msgEl && !msgEl.textContent){
+            msgEl.textContent = _t('td_err_ada_merah', 'Masih ada baris merah yang perlu diperbaiki atau dihapus dari teks sebelum menyimpan.');
+            msgEl.className = 'muted text-danger';
+          }
+        }
+      }else if(errCount > 0){
+        btnSave.textContent = _t('td_btn_simpan_hijau_tpl', 'Simpan yang Hijau Saja ({n})', { n: okCount });
+        btnSave.disabled = false;
+      }else{
+        btnSave.textContent = _t('td_btn_simpan_semua', 'Simpan Semua');
+        btnSave.disabled = false;
+      }
+    }
   }
 
   async function _ensureStokDataReady(){
@@ -1145,43 +1195,75 @@
     }
   }
 
+  function _parseCurrentJenis(text){
+    if(_state.jenis === 'menu') return parseListMenu(text);
+    if(_state.jenis === 'bahan') return parseListBahan(text);
+    if(_state.jenis === 'kategori') return parseListKategori(text);
+    if(_state.jenis === 'harga_modal') return parseListHargaModal(text);
+    if(_state.jenis === 'meja') return parseListMeja(text);
+    if(_state.jenis === 'varian') return parseListVarian(text);
+    if(_state.jenis === 'resep') return parseListResep(text);
+    return [];
+  }
+
   async function bukaModalTempelDaftar(jenis){
     var modal = document.getElementById('modalTempelDaftarBos');
     if(!modal) return;
-    _state.jenis = MAIN_TYPES.indexOf(jenis) >= 0 ? jenis : 'menu';
+    var nextJenis = MAIN_TYPES.indexOf(jenis) >= 0 ? jenis : 'menu';
+    var ta = document.getElementById('tdInputArea');
+    if(ta && _state.drafts && _state.jenis && modal.classList.contains('open')){
+      _state.drafts[_state.jenis] = ta.value;
+    }
+    _state.jenis = nextJenis;
+    if(ta) ta.value = (_state.drafts && _state.drafts[nextJenis]) || '';
     _state.rows = [];
     _state.previewed = false;
-    var ta = document.getElementById('tdInputArea');
-    if(ta) ta.value = '';
     var msg = document.getElementById('tdStatusMsg');
     if(msg){ msg.textContent = ''; msg.className = 'muted'; }
     _renderTabs();
     _renderMetaText();
-    _renderPreview();
-    modal.classList.add('open');
     if(_state.jenis === 'bahan' || _state.jenis === 'harga_modal' || _state.jenis === 'resep'){
       await _ensureStokDataReady();
     }
+    if(_state.previewedByTab && _state.previewedByTab[nextJenis] && ta && ta.value.trim()){
+      _state.rows = _parseCurrentJenis(ta.value);
+      _state.previewed = true;
+    }
+    _renderPreview();
+    modal.classList.add('open');
   }
 
   function tutupModalTempelDaftar(){
+    var ta = document.getElementById('tdInputArea');
+    if(ta && _state.drafts && _state.jenis){
+      _state.drafts[_state.jenis] = ta.value;
+    }
     var modal = document.getElementById('modalTempelDaftarBos');
     if(modal) modal.classList.remove('open');
   }
 
   async function pilihJenisTempelDaftar(jenis){
     if(MAIN_TYPES.indexOf(jenis) < 0) return;
+    var ta = document.getElementById('tdInputArea');
+    if(ta && _state.drafts && _state.jenis){
+      _state.drafts[_state.jenis] = ta.value;
+    }
     _state.jenis = jenis;
+    if(ta) ta.value = (_state.drafts && _state.drafts[jenis]) || '';
     _state.rows = [];
     _state.previewed = false;
     var msg = document.getElementById('tdStatusMsg');
     if(msg){ msg.textContent = ''; msg.className = 'muted'; }
     _renderTabs();
     _renderMetaText();
-    _renderPreview();
     if(jenis === 'bahan' || jenis === 'harga_modal' || jenis === 'resep'){
       await _ensureStokDataReady();
     }
+    if(_state.previewedByTab && _state.previewedByTab[jenis] && ta && ta.value.trim()){
+      _state.rows = _parseCurrentJenis(ta.value);
+      _state.previewed = true;
+    }
+    _renderPreview();
   }
 
   function salinContohTempelDaftar(){
@@ -1190,7 +1272,9 @@
 
   function pakaiContohTempelDaftar(){
     var ta = document.getElementById('tdInputArea');
-    if(ta) ta.value = CONTOH_MAP[_state.jenis] || '';
+    var ex = CONTOH_MAP[_state.jenis] || '';
+    if(ta) ta.value = ex;
+    if(_state.drafts) _state.drafts[_state.jenis] = ex;
     updateLineCountTempelDaftar();
     pratinjauTempelDaftar();
   }
@@ -1204,6 +1288,8 @@
   function bersihkanTempelDaftar(){
     var ta = document.getElementById('tdInputArea');
     if(ta) ta.value = '';
+    if(_state.drafts) _state.drafts[_state.jenis] = '';
+    if(_state.previewedByTab) _state.previewedByTab[_state.jenis] = false;
     _state.rows = [];
     _state.previewed = false;
     var msg = document.getElementById('tdStatusMsg');
@@ -1257,15 +1343,66 @@
     if(_state.jenis === 'bahan' || _state.jenis === 'harga_modal' || _state.jenis === 'resep'){
       await _ensureStokDataReady();
     }
-    if(_state.jenis === 'menu') _state.rows = parseListMenu(text);
-    else if(_state.jenis === 'bahan') _state.rows = parseListBahan(text);
-    else if(_state.jenis === 'kategori') _state.rows = parseListKategori(text);
-    else if(_state.jenis === 'harga_modal') _state.rows = parseListHargaModal(text);
-    else if(_state.jenis === 'meja') _state.rows = parseListMeja(text);
-    else if(_state.jenis === 'varian') _state.rows = parseListVarian(text);
-    else if(_state.jenis === 'resep') _state.rows = parseListResep(text);
+    if(_state.drafts) _state.drafts[_state.jenis] = text;
+    _state.rows = _parseCurrentJenis(text);
     _state.previewed = true;
+    if(_state.previewedByTab) _state.previewedByTab[_state.jenis] = true;
     _renderPreview();
+  }
+
+  async function buatBahanDariResepTempel(rowIdx, missingIdx, btnEl){
+    var row = _state.rows[rowIdx];
+    if(!row || !Array.isArray(row.missingBahan) || !row.missingBahan[missingIdx]) return;
+    var item = row.missingBahan[missingIdx];
+    var kode = _kode();
+    var msg = document.getElementById('tdStatusMsg');
+    if(btnEl) btnEl.disabled = true;
+    try{
+      var res = await apiPost('/api/bahan/buat', {
+        kode_warung: kode,
+        nama: item.nama,
+        satuan: item.satuan || 'pcs',
+        stok_awal: '',
+      });
+      if(res && res.row && typeof stokBahanRows !== 'undefined' && Array.isArray(stokBahanRows)){
+        var normNew = _normName(res.row.nama);
+        var exists = stokBahanRows.some(function(b){ return b.id === res.row.id || _normName(b.nama) === normNew; });
+        if(!exists) stokBahanRows.push(res.row);
+      }else{
+        await _ensureStokDataReady();
+      }
+      var ta = document.getElementById('tdInputArea');
+      if(ta && ta.value.trim()){
+        if(_state.drafts) _state.drafts[_state.jenis] = ta.value;
+        _state.rows = parseListResep(ta.value);
+        _state.previewed = true;
+        if(_state.previewedByTab) _state.previewedByTab[_state.jenis] = true;
+      }
+      updateLineCountTempelDaftar();
+      _renderPreview();
+      var okTxt = _t('td_buat_bahan_ok', 'Bahan "{nama}" berhasil ditambahkan (belum dihitung, harga beli bisa diisi nanti).', { nama: item.nama });
+      if(msg){ msg.textContent = okTxt; msg.className = 'muted text-success'; }
+      if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('success', okTxt);
+      if(typeof window.renderDaftarBahan === 'function'){
+        try{ window.renderDaftarBahan(); }catch(_){}
+      }
+    }catch(e){
+      if(e && e.status === 409){
+        await _ensureStokDataReady();
+        var taDup = document.getElementById('tdInputArea');
+        if(taDup && taDup.value.trim()){
+          _state.rows = parseListResep(taDup.value);
+          _state.previewed = true;
+        }
+        updateLineCountTempelDaftar();
+        _renderPreview();
+        return;
+      }
+      var errTxt = (e && e.data && e.data.error) || (e && e.message) || _t('gagal', 'Gagal');
+      if(msg){ msg.textContent = errTxt; msg.className = 'muted text-danger'; }
+      if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('error', errTxt);
+      if(btnEl) btnEl.disabled = false;
+    }
   }
 
   async function simpanSemuaTempelDaftar(){
@@ -1276,8 +1413,13 @@
       if(msg){ msg.textContent = _t('td_err_tidak_ada_siap', 'Belum ada baris yang siap disimpan.'); msg.className = 'muted text-danger'; }
       return;
     }
-    var hasErr = _state.rows.some(function(r){ return !r.ok || (r.needConvert && !r.convertChecked); });
-    if(hasErr){
+    var readyRows = [];
+    var redRows = [];
+    _state.rows.forEach(function(r){
+      if(r.ok && !(r.needConvert && !r.convertChecked)) readyRows.push(r);
+      else redRows.push(r);
+    });
+    if(!readyRows.length){
       if(msg){ msg.textContent = _t('td_err_ada_merah', 'Masih ada baris merah yang perlu diperbaiki atau dihapus dari teks sebelum menyimpan.'); msg.className = 'muted text-danger'; }
       return;
     }
@@ -1285,9 +1427,9 @@
     var kode = _kode();
     var jatah = _getJatah();
 
-    // Cek kuota sebelum menyimpan (JANGAN simpan sebagian diam-diam!)
+    // Cek kuota sebelum menyimpan (hanya hitung baris hijau yang akan disimpan)
     if(_state.jenis === 'menu'){
-      var createCount = _state.rows.filter(function(r){ return r.action === 'create'; }).length;
+      var createCount = readyRows.filter(function(r){ return r.action === 'create'; }).length;
       var maxMenu = Number(jatah.maxMenu) || 0;
       var usedMenu = _getMenus().length;
       if(maxMenu > 0 && maxMenu < 999999 && (usedMenu + createCount > maxMenu)){
@@ -1303,7 +1445,7 @@
     if(_state.jenis === 'meja'){
       var maxMeja = Number(jatah.maxMeja) || 0;
       var usedMeja = _getMejas().length;
-      var addMeja = _state.rows.length;
+      var addMeja = readyRows.length;
       if(maxMeja > 0 && maxMeja < 999999 && (usedMeja + addMeja > maxMeja)){
         if(msg){
           msg.textContent = _t('td_err_kuota_meja', 'Melebihi kuota meja. Terpakai {used}/{max}, mau tambah {add}. Data tidak disimpan sebagian.', {
@@ -1323,7 +1465,8 @@
     var skip = 0;
     var fail = 0;
     var lastErr = '';
-    var totalRows = _state.rows.length;
+    var failedRows = [];
+    var totalRows = readyRows.length;
     function setProgress(done){
       var txt = _t('td_saving_progress_tpl', 'Menyimpan {n}/{total}...', { n: done, total: totalRows });
       if(msg){ msg.textContent = txt; msg.className = 'muted'; }
@@ -1333,8 +1476,8 @@
     try{
       setProgress(0);
       if(_state.jenis === 'menu'){
-        for(var i = 0; i < _state.rows.length; i++){
-          var rm = _state.rows[i];
+        for(var i = 0; i < readyRows.length; i++){
+          var rm = readyRows[i];
           setProgress(i + 1);
           if(rm.action === 'skip'){ skip++; continue; }
           try{
@@ -1362,12 +1505,13 @@
             ok++;
           }catch(e){
             fail++;
+            failedRows.push(rm);
             lastErr = (e && e.data && e.data.error) || (e && e.message) || '';
           }
         }
       }else if(_state.jenis === 'bahan'){
-        for(var j = 0; j < _state.rows.length; j++){
-          var rb = _state.rows[j];
+        for(var j = 0; j < readyRows.length; j++){
+          var rb = readyRows[j];
           setProgress(j + 1);
           try{
             await apiPost('/api/bahan/buat', {
@@ -1379,12 +1523,13 @@
             ok++;
           }catch(e){
             fail++;
+            failedRows.push(rb);
             lastErr = (e && e.data && e.data.error) || (e && e.message) || '';
           }
         }
       }else if(_state.jenis === 'kategori'){
         var curKat = (typeof window.getMenuKategoriListBos === 'function') ? window.getMenuKategoriListBos().slice() : ['Makanan','Minuman','Snack','Dessert','Lainnya'];
-        _state.rows.forEach(function(rk){
+        readyRows.forEach(function(rk){
           curKat.push(rk.data.nama);
           ok++;
         });
@@ -1398,8 +1543,8 @@
           window.renderDatalistKategoriMenu(curKat);
         }
       }else if(_state.jenis === 'harga_modal'){
-        for(var h = 0; h < _state.rows.length; h++){
-          var rh = _state.rows[h];
+        for(var h = 0; h < readyRows.length; h++){
+          var rh = readyRows[h];
           setProgress(h + 1);
           try{
             await apiPost('/api/bahan/harga', {
@@ -1410,12 +1555,13 @@
             ok++;
           }catch(e){
             fail++;
+            failedRows.push(rh);
             lastErr = (e && e.data && e.data.error) || (e && e.message) || '';
           }
         }
       }else if(_state.jenis === 'meja'){
-        for(var t = 0; t < _state.rows.length; t++){
-          var rt = _state.rows[t];
+        for(var t = 0; t < readyRows.length; t++){
+          var rt = readyRows[t];
           setProgress(t + 1);
           try{
             await apiPost('/api/meja/create', {
@@ -1425,12 +1571,13 @@
             ok++;
           }catch(e){
             fail++;
+            failedRows.push(rt);
             lastErr = (e && e.data && e.data.error) || (e && e.message) || '';
           }
         }
       }else if(_state.jenis === 'varian'){
         var vMap = (typeof window.getMenuVarianMap === 'function') ? Object.assign({}, window.getMenuVarianMap(kode)) : {};
-        _state.rows.forEach(function(rv){
+        readyRows.forEach(function(rv){
           var mid = rv.data.menu_id;
           var cur = Array.isArray(vMap[mid]) ? vMap[mid].slice() : [];
           rv.data.varians.forEach(function(nv){
@@ -1451,8 +1598,8 @@
           await apiPost('/api/setting/set', { kode_warung: kode, keyPrefix: 'menu_opsi', data: vMap });
         }
       }else if(_state.jenis === 'resep'){
-        for(var p = 0; p < _state.rows.length; p++){
-          var rr = _state.rows[p];
+        for(var p = 0; p < readyRows.length; p++){
+          var rr = readyRows[p];
           setProgress(p + 1);
           var payloadRincian = rr.data.rincian.map(function(it){
             return { bahan_id: it.bahan_id, qty: it.qty, satuan: it.satuan };
@@ -1475,6 +1622,7 @@
             ok++;
           }catch(e){
             fail++;
+            failedRows.push(rr);
             lastErr = (e && e.data && e.data.error) || (e && e.message) || '';
           }
         }
@@ -1488,9 +1636,15 @@
         try{ await window.muatRuangStok(); }catch(_){}
       }
 
-      var summaryText = (skip > 0 || fail > 0)
-        ? _t('td_simpan_sebagian', 'Berhasil: {ok}, Dilewati: {skip}, Gagal: {fail}.', { ok: ok, skip: skip, fail: fail }) + (lastErr ? ' ' + lastErr : '')
-        : _t('td_simpan_ok', 'Berhasil menyimpan {n} data.', { n: ok });
+      var remainingRows = redRows.concat(failedRows).sort(function(a, b){ return (a.no || 0) - (b.no || 0); });
+      var summaryText = '';
+      if(fail === 0 && redRows.length > 0){
+        summaryText = _t('td_simpan_hijau_ok', 'Berhasil menyimpan {ok} baris hijau. {sisa} baris merah masih tersisa di kotak untuk diperbaiki.', { ok: ok, sisa: redRows.length });
+      }else if(skip > 0 || fail > 0){
+        summaryText = _t('td_simpan_sebagian', 'Berhasil: {ok}, Dilewati: {skip}, Gagal: {fail}.', { ok: ok, skip: skip, fail: fail }) + (lastErr ? ' ' + lastErr : '');
+      }else{
+        summaryText = _t('td_simpan_ok', 'Berhasil menyimpan {n} data.', { n: ok });
+      }
       if(msg){
         msg.textContent = summaryText;
         msg.className = 'muted ' + (fail > 0 ? 'text-danger' : 'text-success');
@@ -1498,21 +1652,27 @@
       if(typeof tampilFeedbackBos === 'function'){
         tampilFeedbackBos(fail > 0 ? 'error' : 'success', summaryText);
       }
-      if(fail === 0){
+
+      var ta = document.getElementById('tdInputArea');
+      if(remainingRows.length === 0){
         _state.rows = [];
         _state.previewed = false;
-        var ta = document.getElementById('tdInputArea');
+        if(_state.drafts) _state.drafts[_state.jenis] = '';
+        if(_state.previewedByTab) _state.previewedByTab[_state.jenis] = false;
         if(ta) ta.value = '';
-        updateLineCountTempelDaftar();
-        _renderPreview();
+      }else{
+        var remainingText = remainingRows.map(function(r){ return r.raw; }).join('\n');
+        if(ta) ta.value = remainingText;
+        if(_state.drafts) _state.drafts[_state.jenis] = remainingText;
+        _state.rows = remainingRows;
+        _state.previewed = true;
+        if(_state.previewedByTab) _state.previewedByTab[_state.jenis] = true;
       }
+      updateLineCountTempelDaftar();
     }finally{
       _state.busy = false;
       if(typeof setBtnBusy === 'function' && btn) setBtnBusy(btn, false);
-      if(btn){
-        btn.textContent = _t('td_btn_simpan_semua', 'Simpan Semua');
-        btn.disabled = false;
-      }
+      _renderPreview();
     }
   }
 
@@ -1758,6 +1918,7 @@
     window.updateLineCountTempelDaftar = updateLineCountTempelDaftar;
     window.updateLineCountNota = updateLineCountNota;
     window.updateLineCountOpname = updateLineCountOpname;
+    window.buatBahanDariResepTempel = buatBahanDariResepTempel;
     // Ekspor helper parser untuk uji otomatis
     window._tdParsers = {
       parseHargaTempel: parseHargaTempel,
