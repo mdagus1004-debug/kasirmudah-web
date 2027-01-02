@@ -72,7 +72,15 @@
     }catch(_){}
     if(!sim){
       try{
-        var neg = String(localStorage.getItem('negara_' + kode) || '').trim().toUpperCase();
+        var negRaw = String(localStorage.getItem('negara_' + kode) || '').trim();
+        var neg = negRaw;
+        if(negRaw && negRaw.charAt(0) === '{'){
+          try{
+            var negObj = JSON.parse(negRaw);
+            if(negObj && negObj.negara) neg = String(negObj.negara);
+          }catch(_){}
+        }
+        neg = neg.trim().toUpperCase();
         if(neg === 'ID' || neg === 'INDONESIA') sim = 'Rp';
         else if(neg === 'MY' || neg === 'MALAYSIA') sim = 'RM';
       }catch(_){}
@@ -409,6 +417,18 @@
     s = s.replace(/\s*=\s*/g, ' - ');
     s = s.replace(/\s*,(?=\s*(?:-|:|\|))/g, '');
     s = s.replace(/\.(?=(?:-|:|\|))/g, '');
+    // Gabungkan pemisah ganda / campuran (contoh: "- -", "- —", "— —", "-;", ";-", "-:", "-|", "- -Rp20.000")
+    // Kecualikan mode "bahan" agar pola stok kosong "Beras - - kg" tetap utuh,
+    // dan jangan sentuh tanda minus yang menempel langsung pada angka (contoh: "-5000").
+    if(mode !== 'bahan'){
+      var prevSep;
+      do{
+        prevSep = s;
+        s = s.replace(/\s*(?:[-;|:]\s*){2,}(?=\s|$)/g, ' - ');
+        s = s.replace(/(\s+-\s+)-(?=\s*(?:rp|idr|rm|myr)\.?(?:\s|\d|$))/ig, '$1');
+        s = s.replace(/\s*(?:-\s*[;:|]|[;:|]\s*-|[;:|]\s*[;:|])\s*/g, ' - ');
+      }while(s !== prevSep);
+    }
     s = s.replace(/ {2,}/g, ' ').trim();
     return s;
   }
