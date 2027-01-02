@@ -2342,7 +2342,7 @@
       td_hint_harga_modal:'Tempel atau ketik harga beli bahan di bawah. 1 baris = 1 bahan.\nHarga ini untuk hitung untung. Kalau belum tahu harganya, bisa isi nanti.',
       td_hint_kategori:'Tempel atau ketik nama kategori di bawah. 1 baris = 1 kategori.\nKategori ini untuk kelompokkan menu di kasir, supaya mudah dicari.',
       td_hint_meja:'Tempel atau ketik nama meja di bawah. 1 baris = 1 meja.\nMeja ini yang akan dipilih pelayan saat buat order.',
-      td_hint_varian:'Tempel atau ketik varian berbayar di bawah. 1 baris = 1 menu, format Nama Menu: Nama Varian +Harga.\nBebas tulis nama varian sendiri. Kalau tidak ada varian, bisa lewati.',
+      td_hint_varian:'Tempel atau ketik varian berbayar di bawah. 1 baris = 1 menu, format Nama Menu: Nama Varian +Harga.\nAsal bahan opsional: [Bahan: Telur 1 pcs] atau [Naik Porsi: Beras 100 g, Ayam 40 g]. Bebas tulis nama sendiri.',
       td_hint_pembelian:'Tempel atau ketik daftar barang belanja di bawah. 1 baris = 1 barang.\nDaftar ini hanya mengisi baris di formulir Nota Pembelian. Kamu masih bisa periksa dulu sebelum simpan.',
       td_hint_opname:'Tempel atau ketik hitungan sisa barang di bawah. 1 baris = 1 barang.\nDaftar ini hanya mengisi kolom hitungan di formulir ini. Kamu masih bisa periksa dulu sebelum simpan.',
       td_copied_ok:'Tersalin.',
@@ -2476,7 +2476,25 @@
       batal_upper:'BATAL',
       sudah_bayar:'Sudah Bayar',
       kirim_dapur:'Kirim ke Dapur',
-      terima_pesanan:'Terima Pesanan'
+      terima_pesanan:'Terima Pesanan',
+      pilih_varian_berbayar:'Pilih Varian Berbayar',
+      harga_menu_lbl:'Harga menu',
+      tambahan_varian_lbl:'Tambahan Varian',
+      tambah_ke_order_btn:'Tambah ke Order',
+      varian_asal_label:'Asal bahan (opsional)',
+      varian_asal_kosong:'Tanpa asal bahan',
+      varian_asal_tambah:'Tambah Bahan',
+      varian_asal_naik:'Naik Porsi',
+      varian_belum_asal_bahan_warn:'Belum ada asal bahan, stok dan modal belum dihitung',
+      varian_tambah_bahan_row:'+ Tambah Baris Bahan',
+      varian_bahan_nama_ph:'Nama bahan (mis: Telur)',
+      varian_bahan_qty_ph:'Jumlah',
+      varian_bahan_satuan_ph:'Satuan',
+      varian_bahan_tidak_ada_err:'Bahan belum ada di daftar Bahan',
+      varian_bahan_ok_lbl:'Bahan tersedia',
+      varian_buat_bahan_ok:'Bahan "{nama}" berhasil ditambahkan (belum dihitung, harga beli bisa diisi nanti).',
+      td_err_varian_bahan_missing:'Ada bahan varian yang belum dibuat',
+      catatan_lbl:'Catatan'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("id", DATA);

@@ -331,7 +331,29 @@ function parseMenuVarianListServer(raw) {
         const nama = String(v && v.nama || '').trim().slice(0, 40);
         const tambah = Math.max(0, roundSen(v && v.tambah));
         const idRaw = String(v && v.id || '').trim().slice(0, 48);
-        return idRaw ? { id: idRaw, nama, tambah } : { nama, tambah };
+        const out = idRaw ? { id: idRaw, nama, tambah } : { nama, tambah };
+        const asalTipe = String(v && v.asal_tipe || '').trim().toLowerCase();
+        if (asalTipe === 'tambah_bahan' || asalTipe === 'naik_porsi') {
+          out.asal_tipe = asalTipe;
+        }
+        if (Array.isArray(v && v.bahan_list) && v.bahan_list.length) {
+          const bList = v.bahan_list
+            .map((b) => {
+              const bNama = String(b && b.nama || '').trim().slice(0, 120);
+              if (!bNama) return null;
+              const bQty = Number(b && b.qty);
+              const bItem = {
+                nama: bNama,
+                qty: Number.isFinite(bQty) && bQty > 0 ? Math.round(bQty * 1e6) / 1e6 : 1,
+                satuan: String(b && b.satuan || '').trim().slice(0, 30),
+              };
+              if (b && b.bahan_id) bItem.bahan_id = String(b.bahan_id).trim().slice(0, 64);
+              return bItem;
+            })
+            .filter(Boolean);
+          if (bList.length) out.bahan_list = bList;
+        }
+        return out;
       })
       .filter((v) => v.nama);
   }

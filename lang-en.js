@@ -2342,7 +2342,7 @@
       td_hint_harga_modal:'Paste or type purchase prices below. 1 line = 1 ingredient.\nThis is used to count profit. If you don\'t know the price yet, you can fill it later.',
       td_hint_kategori:'Paste or type category names below. 1 line = 1 category.\nCategories group menus in the cashier so they are easy to find.',
       td_hint_meja:'Paste or type table names below. 1 line = 1 table.\nThe waiter will choose these tables when making an order.',
-      td_hint_varian:'Paste or type paid variants below. 1 line = 1 menu, format Menu Name: Variant Name +Price.\nFeel free to enter any variant name. If none, you can skip.',
+      td_hint_varian:'Paste or type paid variants below. 1 line = 1 menu, format Menu Name: Variant Name +Price.\nOptional ingredient source: [Bahan: Egg 1 pcs] or [Naik Porsi: Rice 100 g, Chicken 40 g]. Any name is accepted.',
       td_hint_pembelian:'Paste or type your purchase items below. 1 line = 1 item.\nThis only fills rows inside the Purchase Note form. You can review before saving.',
       td_hint_opname:'Paste or type your remaining item counts below. 1 line = 1 item.\nThis only fills count inputs in this form. You can review before saving.',
       td_copied_ok:'Copied.',
@@ -2476,7 +2476,25 @@
       batal_upper:'CANCELLED',
       sudah_bayar:'Paid',
       kirim_dapur:'Send to Kitchen',
-      terima_pesanan:'Accept Order'
+      terima_pesanan:'Accept Order',
+      pilih_varian_berbayar:'Select Paid Variants',
+      harga_menu_lbl:'Menu price',
+      tambahan_varian_lbl:'Variant Add-ons',
+      tambah_ke_order_btn:'Add to Order',
+      varian_asal_label:'Ingredient source (optional)',
+      varian_asal_kosong:'No ingredient source',
+      varian_asal_tambah:'Add Ingredient',
+      varian_asal_naik:'Upsize Portion',
+      varian_belum_asal_bahan_warn:'No ingredient source yet, stock and cost not counted',
+      varian_tambah_bahan_row:'+ Add Ingredient Row',
+      varian_bahan_nama_ph:'Ingredient name (e.g. Egg)',
+      varian_bahan_qty_ph:'Qty',
+      varian_bahan_satuan_ph:'Unit',
+      varian_bahan_tidak_ada_err:'Ingredient not found in Ingredients list',
+      varian_bahan_ok_lbl:'Ingredient found',
+      varian_buat_bahan_ok:'Ingredient "{nama}" added (uncounted, purchase price can be filled later).',
+      td_err_varian_bahan_missing:'Some variant ingredients are not created yet',
+      catatan_lbl:'Note'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);

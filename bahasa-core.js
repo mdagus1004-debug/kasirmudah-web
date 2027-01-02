@@ -1354,7 +1354,29 @@
       var num = Number(v.tambah);
       var tambah = Number.isFinite(num) ? Math.max(0, Math.round(num * 100) / 100) : 0;
       var id = String(v.id || '').trim().slice(0, 48) || makeVarianId();
-      return { id: id, nama: nama, tambah: tambah };
+      var item = { id: id, nama: nama, tambah: tambah };
+      var asalTipe = String(v.asal_tipe || '').trim().toLowerCase();
+      if(asalTipe === 'tambah_bahan' || asalTipe === 'naik_porsi'){
+        item.asal_tipe = asalTipe;
+      }
+      if(Array.isArray(v.bahan_list) && v.bahan_list.length){
+        var bClean = v.bahan_list.map(function(b){
+          if(!b || typeof b !== 'object') return null;
+          var bNama = String(b.nama || '').trim().slice(0, 120);
+          if(!bNama) return null;
+          var bQty = Number(b.qty);
+          var bSat = String(b.satuan || '').trim().slice(0, 30);
+          var bObj = {
+            nama: bNama,
+            qty: Number.isFinite(bQty) && bQty > 0 ? Math.round(bQty * 1e6) / 1e6 : 1,
+            satuan: bSat,
+          };
+          if(b.bahan_id) bObj.bahan_id = String(b.bahan_id).trim().slice(0, 64);
+          return bObj;
+        }).filter(Boolean);
+        if(bClean.length) item.bahan_list = bClean;
+      }
+      return item;
     }).filter(Boolean);
   }
   function getMenuVarianList(menuId, kodeOverride){

@@ -83,9 +83,24 @@ function computeServerOrderPricing({ menuRow, qty, itemsStr, meja, pajakCfg, men
     const menuKey = menuRow && menuRow.id ? String(menuRow.id) : '';
     const rawList = menuKey ? menuOpsiMap[menuKey] : undefined;
     const list = parseMenuVarianListServer(rawList);
-    const wanted = meta.v.toLowerCase();
-    const matched = list.find((item) => item.nama.toLowerCase() === wanted);
-    if (matched) extraHarga = matched.tambah;
+    const wanted = meta.v.trim().toLowerCase();
+    const exactMatch = list.find((item) => item.nama.toLowerCase() === wanted);
+    if (exactMatch) {
+      extraHarga = exactMatch.tambah;
+    } else if (wanted.includes(',')) {
+      const parts = wanted.split(',').map((p) => p.trim()).filter(Boolean);
+      const seenNames = new Set();
+      let sum = 0;
+      for (const part of parts) {
+        if (seenNames.has(part)) continue;
+        const matched = list.find((item) => item.nama.toLowerCase() === part);
+        if (matched) {
+          seenNames.add(part);
+          sum += Number(matched.tambah) || 0;
+        }
+      }
+      extraHarga = roundSen(sum);
+    }
   }
 
   const hargaAsliUnit = roundSen(basePrice + extraHarga);

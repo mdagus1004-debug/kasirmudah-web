@@ -1018,25 +1018,93 @@ function pilihTipeOrder(t){
   simpanCartLokal();
   renderPelayan();
 }
+let _varianPelayanState = { menuId: '', vars: [], selected: new Set(), baseHarga: 0, baseAsli: 0 };
 function getVarianForMenuPelayan(menuId){
   return typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(menuId, KODE) : [];
 }
+function _updateTotalVarianPelayan(){
+  let sumExtra = 0;
+  _varianPelayanState.vars.forEach(function(v, vi){
+    if(_varianPelayanState.selected.has(vi)) sumExtra += (Number(v && v.tambah) || 0);
+  });
+  let hMenu = Math.round(_varianPelayanState.baseHarga * 100) / 100;
+  let hExtra = Math.round(sumExtra * 100) / 100;
+  let hTotal = Math.round((_varianPelayanState.baseHarga + sumExtra) * 100) / 100;
+  let elM = document.getElementById('varianPelayanValHargaMenu');
+  let elE = document.getElementById('varianPelayanValTambahan');
+  let elT = document.getElementById('varianPelayanValTotal');
+  if(elM) elM.textContent = FM(hMenu);
+  if(elE) elE.textContent = FM(hExtra);
+  if(elT) elT.textContent = FM(hTotal);
+}
+function toggleVarianPelayanCheck(vi, checked){
+  if(checked) _varianPelayanState.selected.add(vi);
+  else _varianPelayanState.selected.delete(vi);
+  _updateTotalVarianPelayan();
+}
 function bukaVarianPelayan(m, vars){
-  let title = document.getElementById('varianModalTitle');
-  if(title) title.innerText = m.n + ' • ' + TT('pilih_varian','Pilih Varian / Topping');
-  let list = document.getElementById('varianModalList');
   let hd = hargaDiskonMenu(m);
-  if(list){
-    list.innerHTML = vars.map((v, vi) => `<button class="btn-ghost" style="width:100%;margin-top:6px;display:flex;justify-content:space-between" onclick="tambahVarianPelayan('${m.id}',${vi})"><span>${esc(v.nama)}</span><b>${FM(hd.hAkhir + (Number(v.tambah)||0))}</b></button>`).join('');
+  _varianPelayanState = {
+    menuId: m.id,
+    vars: Array.isArray(vars) ? vars : [],
+    selected: new Set(),
+    baseHarga: Number(hd.hAkhir) || 0,
+    baseAsli: Number(m.h) || 0
+  };
+  let title = document.getElementById('varianModalTitle');
+  if(title) title.innerText = m.n + ' • ' + TT('pilih_varian_berbayar','Pilih Varian Berbayar');
+  let lblC = document.getElementById('varianPelayanCatatanLbl');
+  if(lblC) lblC.textContent = TT('catatan_pesanan_lbl','Catatan Pesanan');
+  let inpC = document.getElementById('varianPelayanCatatan');
+  if(inpC){
+    inpC.value = '';
+    inpC.placeholder = TT('catatan_pesanan_ph','Catatan Pesanan (tulis bebas)');
   }
+  let lblM = document.getElementById('varianPelayanLblHargaMenu');
+  let lblE = document.getElementById('varianPelayanLblTambahan');
+  let lblT = document.getElementById('varianPelayanLblTotal');
+  let btnB = document.getElementById('btnBatalVarianPelayan');
+  let btnA = document.getElementById('btnTambahVarianPelayan');
+  if(lblM) lblM.textContent = TT('harga_menu_lbl','Harga menu');
+  if(lblE) lblE.textContent = TT('tambahan_varian_lbl','Tambahan Varian');
+  if(lblT) lblT.textContent = TT('total','Total');
+  if(btnB) btnB.textContent = TT('batal','Batal');
+  if(btnA) btnA.textContent = TT('tambah_ke_order_btn','Tambah ke Order');
+  let list = document.getElementById('varianModalList');
+  if(list){
+    list.innerHTML = _varianPelayanState.vars.map((v, vi) => `<label style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line,#e5e7eb);border-radius:10px;cursor:pointer;background:var(--surface,#fff)"><span style="display:flex;align-items:center;gap:10px;min-width:0"><input type="checkbox" data-varian-idx="${vi}" style="width:18px;height:18px;min-height:18px;margin:0;flex-shrink:0" onchange="toggleVarianPelayanCheck(${vi},this.checked)"><span style="font-weight:600;word-break:break-word">${esc(v.nama)}</span></span><b class="num" style="white-space:nowrap">+${FM(Number(v.tambah)||0)}</b></label>`).join('');
+  }
+  _updateTotalVarianPelayan();
   let mod = document.getElementById('modalVarianPelayan');
   if(mod) mod.classList.add('open');
   _tulisPelayanView({ modal: { type: 'varian', menuId: m.id } });
 }
 function tutupVarianPelayan(){
+  _varianPelayanState = { menuId: '', vars: [], selected: new Set(), baseHarga: 0, baseAsli: 0 };
   let mod = document.getElementById('modalVarianPelayan');
   if(mod) mod.classList.remove('open');
   _tulisPelayanView({ modal: null });
+}
+function konfirmasiVarianPelayan(){
+  let id = _varianPelayanState.menuId;
+  if(!id){ tutupVarianPelayan(); return; }
+  let chosenList = [];
+  let sumExtra = 0;
+  _varianPelayanState.vars.forEach(function(v, vi){
+    if(_varianPelayanState.selected.has(vi)){
+      chosenList.push(v.nama);
+      sumExtra += (Number(v.tambah) || 0);
+    }
+  });
+  let inpC = document.getElementById('varianPelayanCatatan');
+  let catatan = inpC ? String(inpC.value || '').trim().slice(0, 120) : '';
+  let vObj = {
+    nama: chosenList.join(', '),
+    tambah: Math.round(sumExtra * 100) / 100,
+    catatan: catatan
+  };
+  tutupVarianPelayan();
+  tambahKeranjang(id, vObj);
 }
 function tambahVarianPelayan(id, vi){
   let m = db.menus.find(x => x.id === id); if(!m) return;
@@ -1057,14 +1125,15 @@ function tambahKeranjang(id, chosenVarian){
     bukaVarianPelayan(m, vars);
     return;
   }
-  let vNama = chosenVarian ? chosenVarian.nama : '';
+  let vNama = chosenVarian ? String(chosenVarian.nama || '').trim() : '';
+  let vCatatan = chosenVarian ? String(chosenVarian.catatan || '').trim().slice(0, 120) : '';
   let extra = chosenVarian ? (Number(chosenVarian.tambah) || 0) : 0;
   let hd = hargaDiskonMenu(m);
   let hUnit = Math.round((hd.hAkhir + extra) * 100) / 100;
   let hAsliUnit = Math.round(((Number(m.h) || 0) + extra) * 100) / 100;
-  let ada = keranjang.find(x => (x.menuId ? x.menuId === m.id : x.nama === m.n) && (x.varian || '') === vNama);
+  let ada = keranjang.find(x => (x.menuId ? x.menuId === m.id : x.nama === m.n) && (x.varian || '') === vNama && (x.catatan || '').trim() === vCatatan);
   if(ada){ ada.menuId = m.id; ada.qty++; }
-  else keranjang.push({ menuId: m.id, nama: m.n, varian: vNama, extraHarga: extra, harga: hUnit, hAsli: hAsliUnit, diskon: hd.disc, qty: 1, catatan: '' });
+  else keranjang.push({ menuId: m.id, nama: m.n, varian: vNama, extraHarga: extra, harga: hUnit, hAsli: hAsliUnit, diskon: hd.disc, qty: 1, catatan: vCatatan });
   if(isResep && Number.isFinite(sisaAwal) && sisaAwal <= 0){
     setMsgPelayan(m.n + ' — ' + TT('peringatan_bahan_kurang_lanjut', 'Stok bahan kurang, namun pesanan resep tetap diterima. Harap perbarui stok bahan.'), true);
   } else {

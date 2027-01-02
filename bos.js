@@ -5697,11 +5697,21 @@ function _pulihkanDraftMenuBos(){
     }) : [];
     _resepRowSeq = Math.max(_resepRowSeq, _resepFormRows.length + 1);
     _varianFormRows = Array.isArray(d.varianRows) ? d.varianRows.map(function(v, idx){
+      let bList = Array.isArray(v && v.bahan_list) ? v.bahan_list.map(function(b){
+        return {
+          nama: String(b && b.nama || ''),
+          qty: (b && b.qty !== undefined && b.qty !== null) ? String(b.qty) : '',
+          satuan: String(b && b.satuan || ''),
+          bahan_id: String(b && b.bahan_id || '')
+        };
+      }) : [];
       return {
         rowId: String((v && v.rowId) || ('vrd_' + (idx + 1))),
         id: String((v && v.id) || genVarianRowId()),
         nama: String((v && v.nama) || ''),
-        tambah: (v && v.tambah !== undefined && v.tambah !== null) ? String(v.tambah) : ''
+        tambah: (v && v.tambah !== undefined && v.tambah !== null) ? String(v.tambah) : '',
+        asal_tipe: (v && (v.asal_tipe === 'tambah_bahan' || v.asal_tipe === 'naik_porsi')) ? v.asal_tipe : '',
+        bahan_list: bList
       };
     }) : [];
     _varianRowSeq = Math.max(_varianRowSeq, _varianFormRows.length + 1);
@@ -6503,11 +6513,21 @@ function tambahBarisVarianMenu(preset){
     rowId: newRowId,
     id: String(p.id || '').trim() || genVarianRowId(),
     nama: String(p.nama || ''),
-    tambah: (p.tambah !== undefined && p.tambah !== null && p.tambah !== 0 && p.tambah !== '0') ? String(p.tambah) : (p.tambah === 0 ? '0' : '')
+    tambah: (p.tambah !== undefined && p.tambah !== null && p.tambah !== 0 && p.tambah !== '0') ? String(p.tambah) : (p.tambah === 0 ? '0' : ''),
+    asal_tipe: (p.asal_tipe === 'tambah_bahan' || p.asal_tipe === 'naik_porsi') ? p.asal_tipe : '',
+    bahan_list: Array.isArray(p.bahan_list) ? p.bahan_list.map(function(b){
+      return {
+        nama: String(b && b.nama || ''),
+        qty: (b && b.qty !== undefined && b.qty !== null) ? String(b.qty) : '1',
+        satuan: String(b && b.satuan || ''),
+        bahan_id: String(b && b.bahan_id || '')
+      };
+    }) : []
   });
   let errEl = document.getElementById('varianErrorMsg');
   if(errEl){ errEl.textContent = ''; errEl.classList.add('hidden'); }
   renderBarisVarianForm();
+  if(typeof muatBahanSuggestResep === 'function') muatBahanSuggestResep(false);
   updateMenuFormPreview();
   _simpanDraftMenuBos();
   let focusNewRow = function(){
@@ -6529,10 +6549,102 @@ function updateFieldBarisVarian(rowId, field, val){
   let row = _varianFormRows.find(r => r.rowId === rowId);
   if(!row) return;
   row[field] = val;
+  if(field === 'asal_tipe'){
+    if(val === 'tambah_bahan' || val === 'naik_porsi'){
+      if(!Array.isArray(row.bahan_list) || !row.bahan_list.length){
+        row.bahan_list = [{ nama: '', qty: '1', satuan: 'pcs', bahan_id: '' }];
+      }
+      if(typeof muatBahanSuggestResep === 'function') muatBahanSuggestResep(false);
+    } else {
+      row.bahan_list = [];
+    }
+    renderBarisVarianForm();
+  }
   let errEl = document.getElementById('varianErrorMsg');
   if(errEl){ errEl.textContent = ''; errEl.classList.add('hidden'); }
   updateMenuFormPreview();
   _simpanDraftMenuBos();
+}
+function tambahBahanVarianMenu(rowId){
+  let row = _varianFormRows.find(r => r.rowId === rowId);
+  if(!row) return;
+  if(!Array.isArray(row.bahan_list)) row.bahan_list = [];
+  row.bahan_list.push({ nama: '', qty: '1', satuan: 'pcs', bahan_id: '' });
+  renderBarisVarianForm();
+  _simpanDraftMenuBos();
+}
+function hapusBahanVarianMenu(rowId, bIdx){
+  let row = _varianFormRows.find(r => r.rowId === rowId);
+  if(!row || !Array.isArray(row.bahan_list)) return;
+  row.bahan_list.splice(bIdx, 1);
+  if(!row.bahan_list.length && (row.asal_tipe === 'tambah_bahan' || row.asal_tipe === 'naik_porsi')){
+    row.bahan_list.push({ nama: '', qty: '1', satuan: 'pcs', bahan_id: '' });
+  }
+  renderBarisVarianForm();
+  _simpanDraftMenuBos();
+}
+function updateBahanVarianMenu(rowId, bIdx, field, val){
+  let row = _varianFormRows.find(r => r.rowId === rowId);
+  if(!row || !Array.isArray(row.bahan_list) || !row.bahan_list[bIdx]) return;
+  row.bahan_list[bIdx][field] = val;
+  if(field === 'nama'){
+    let found = typeof findBahanByNama === 'function' ? findBahanByNama(val) : null;
+    row.bahan_list[bIdx].bahan_id = found ? String(found.id || '') : '';
+    if(found && !String(row.bahan_list[bIdx].satuan || '').trim()) row.bahan_list[bIdx].satuan = String(found.satuan || '');
+    renderBarisVarianForm();
+  }
+  let errEl = document.getElementById('varianErrorMsg');
+  if(errEl){ errEl.textContent = ''; errEl.classList.add('hidden'); }
+  _simpanDraftMenuBos();
+}
+async function buatBahanDariVarianForm(rowId, bIdx, btnEl){
+  let row = _varianFormRows.find(r => r.rowId === rowId);
+  if(!row || !Array.isArray(row.bahan_list) || !row.bahan_list[bIdx]) return;
+  let b = row.bahan_list[bIdx];
+  let bNama = String(b.nama || '').trim();
+  if(!bNama) return;
+  if(btnEl) btnEl.disabled = true;
+  try{
+    let res = await apiPost('/api/bahan/buat', {
+      kode_warung: KODE,
+      nama: bNama,
+      satuan: String(b.satuan || '').trim() || 'pcs',
+      stok_awal: '',
+    });
+    let created = res && res.row ? res.row : null;
+    if(created){
+      let normNew = String(created.nama || '').trim().toLowerCase();
+      if(typeof _bahanSuggestCache !== 'undefined' && Array.isArray(_bahanSuggestCache)){
+        if(!_bahanSuggestCache.some(x => x.id === created.id || String(x.nama || '').trim().toLowerCase() === normNew)){
+          _bahanSuggestCache.push(created);
+        }
+      }
+      if(typeof stokBahanRows !== 'undefined' && Array.isArray(stokBahanRows)){
+        if(!stokBahanRows.some(x => x.id === created.id || String(x.nama || '').trim().toLowerCase() === normNew)){
+          stokBahanRows.push(created);
+        }
+      }
+      b.bahan_id = String(created.id || '');
+      if(!String(b.satuan || '').trim()) b.satuan = String(created.satuan || 'pcs');
+    }else if(typeof muatBahanSuggestResep === 'function'){
+      await muatBahanSuggestResep(true);
+    }
+    if(typeof renderDatalistBahanResep === 'function') renderDatalistBahanResep();
+    if(typeof window.renderDaftarBahan === 'function'){ try{ window.renderDaftarBahan(); }catch(_){} }
+    renderBarisVarianForm();
+    _simpanDraftMenuBos();
+    let okTxt = TT('varian_buat_bahan_ok', 'Bahan "{nama}" berhasil ditambahkan (belum dihitung, harga beli bisa diisi nanti).').replace('{nama}', bNama);
+    if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('success', okTxt);
+  }catch(e){
+    if(e && e.status === 409 && typeof muatBahanSuggestResep === 'function'){
+      await muatBahanSuggestResep(true);
+      renderBarisVarianForm();
+      return;
+    }
+    let errTxt = (e && e.data && e.data.error) || (e && e.message) || TT('gagal', 'Gagal');
+    if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('error', errTxt);
+    if(btnEl) btnEl.disabled = false;
+  }
 }
 function hapusBarisVarianMenu(rowId){
   _varianFormRows = _varianFormRows.filter(r => r.rowId !== rowId);
@@ -6578,6 +6690,45 @@ function renderBarisVarianForm(){
     return;
   }
   wrap.innerHTML = _varianFormRows.map(function(row){
+    let asal = (row.asal_tipe === 'tambah_bahan' || row.asal_tipe === 'naik_porsi') ? row.asal_tipe : '';
+    let bList = Array.isArray(row.bahan_list) ? row.bahan_list : [];
+    let asalHtml = '';
+    if(!asal){
+      asalHtml = '<div style="margin-top:6px;padding:6px 10px;border-radius:8px;background:#fef3c7;border:1px solid #f59e0b;color:#92400e;font-size:12px;font-weight:600">'
+        + '⚠ ' + esc(TT('varian_belum_asal_bahan_warn', 'Belum ada asal bahan, stok dan modal belum dihitung'))
+        + '</div>';
+    }else{
+      let bRowsHtml = bList.map(function(b, bIdx){
+        let bNamaTrim = String(b && b.nama || '').trim();
+        let found = bNamaTrim && typeof findBahanByNama === 'function' ? findBahanByNama(bNamaTrim) : null;
+        let isMissing = !!bNamaTrim && !found;
+        let rowBg = isMissing ? 'rgba(239,68,68,.09)' : (found ? 'rgba(16,185,129,.09)' : 'transparent');
+        let rowBorder = isMissing ? '#ef4444' : (found ? '#10b981' : 'var(--line-soft,#e5e7eb)');
+        let statusHtml = '';
+        if(isMissing){
+          let btnLbl = TT('td_btn_buat_bahan_tpl', 'Buat Bahan {nama}').replace('{nama}', bNamaTrim);
+          statusHtml = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:4px">'
+            + '<small class="text-danger" style="font-weight:700">' + esc(TT('varian_bahan_tidak_ada_err', 'Bahan belum ada di daftar Bahan')) + '</small>'
+            + '<button type="button" class="btn-primary" style="min-height:28px;padding:3px 10px;font-size:11.5px" onclick="buatBahanDariVarianForm(\'' + escAttr(row.rowId) + '\',' + bIdx + ',this)">' + esc(btnLbl) + '</button>'
+            + '</div>';
+        }else if(found){
+          statusHtml = '<small class="text-success" style="display:block;margin-top:4px;font-weight:700">✓ ' + esc(TT('varian_bahan_ok_lbl', 'Bahan tersedia')) + '</small>';
+        }
+        return '<div style="padding:6px 8px;border-radius:8px;border:1px solid ' + rowBorder + ';background:' + rowBg + ';margin-top:6px">'
+          + '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'
+          + '<input type="text" list="resepBahanSuggest" style="flex:2;min-width:120px" value="' + escAttr(b.nama || '') + '" placeholder="' + escAttr(TT('varian_bahan_nama_ph', 'Nama bahan (mis: Telur)')) + '" oninput="updateBahanVarianMenu(\'' + escAttr(row.rowId) + '\',' + bIdx + ',\'nama\',this.value)" autocomplete="off">'
+          + '<input type="text" inputmode="decimal" style="width:72px" value="' + escAttr(b.qty !== undefined ? b.qty : '1') + '" placeholder="' + escAttr(TT('varian_bahan_qty_ph', 'Jumlah')) + '" oninput="updateBahanVarianMenu(\'' + escAttr(row.rowId) + '\',' + bIdx + ',\'qty\',this.value)">'
+          + '<input type="text" style="width:76px" value="' + escAttr(b.satuan || '') + '" placeholder="' + escAttr(TT('varian_bahan_satuan_ph', 'Satuan')) + '" oninput="updateBahanVarianMenu(\'' + escAttr(row.rowId) + '\',' + bIdx + ',\'satuan\',this.value)">'
+          + (asal === 'naik_porsi' && bList.length > 1 ? '<button type="button" class="btn-ghost resep-del-btn" onclick="hapusBahanVarianMenu(\'' + escAttr(row.rowId) + '\',' + bIdx + ')">×</button>' : '')
+          + '</div>'
+          + statusHtml
+          + '</div>';
+      }).join('');
+      let addMoreBtn = asal === 'naik_porsi'
+        ? '<button type="button" class="btn-ghost" style="margin-top:6px;min-height:28px;padding:3px 10px;font-size:11.5px" onclick="tambahBahanVarianMenu(\'' + escAttr(row.rowId) + '\')">' + esc(TT('varian_tambah_bahan_row', '+ Tambah Baris Bahan')) + '</button>'
+        : '';
+      asalHtml = bRowsHtml + addMoreBtn;
+    }
     return '<div class="varian-row" data-varian-row="' + escAttr(row.rowId) + '">'
       + '<div class="varian-row-main">'
       + '<div class="menu-field varian-col-nama"><label>' + esc(TT('varian_nama_lbl', 'Nama varian')) + '</label>'
@@ -6585,7 +6736,15 @@ function renderBarisVarianForm(){
       + '<div class="menu-field varian-col-harga"><label>' + esc(lblHargaSym) + '</label>'
       + '<input type="text" inputmode="decimal" value="' + escAttr(row.tambah) + '" placeholder="0" oninput="updateFieldBarisVarian(\'' + escAttr(row.rowId) + '\',\'tambah\',this.value)"></div>'
       + '<button type="button" class="btn-ghost resep-del-btn" onclick="hapusBarisVarianMenu(\'' + escAttr(row.rowId) + '\')" title="' + escAttr(TT('hapus', 'Hapus')) + '">×</button>'
-      + '</div></div>';
+      + '</div>'
+      + '<div style="margin-top:6px"><label style="font-size:11.5px;display:block;margin-bottom:3px" class="muted">' + esc(TT('varian_asal_label', 'Asal bahan (opsional)')) + '</label>'
+      + '<select style="width:100%;max-width:260px;min-height:34px;font-size:12.5px" onchange="updateFieldBarisVarian(\'' + escAttr(row.rowId) + '\',\'asal_tipe\',this.value)">'
+      + '<option value=""' + (!asal ? ' selected' : '') + '>' + esc(TT('varian_asal_kosong', 'Tanpa asal bahan')) + '</option>'
+      + '<option value="tambah_bahan"' + (asal === 'tambah_bahan' ? ' selected' : '') + '>' + esc(TT('varian_asal_tambah', 'Tambah Bahan')) + '</option>'
+      + '<option value="naik_porsi"' + (asal === 'naik_porsi' ? ' selected' : '') + '>' + esc(TT('varian_asal_naik', 'Naik Porsi')) + '</option>'
+      + '</select></div>'
+      + asalHtml
+      + '</div>';
   }).join('') + '<small class="muted" style="display:block;margin-top:4px;font-size:11.5px">' + esc(exTxt) + '</small>';
 }
 function validasiBarisVarianForm(){
@@ -6609,7 +6768,33 @@ function validasiBarisVarianForm(){
       tambah = Math.round(parsed * 100) / 100;
     }
     let id = String(r && r.id || '').trim() || genVarianRowId();
-    out.push({ id: id, nama: nm, tambah: tambah });
+    let item = { id: id, nama: nm, tambah: tambah };
+    let asal = (r && (r.asal_tipe === 'tambah_bahan' || r.asal_tipe === 'naik_porsi')) ? r.asal_tipe : '';
+    if(asal && Array.isArray(r.bahan_list)){
+      let cleanBahan = [];
+      for(let j = 0; j < r.bahan_list.length; j++){
+        let b = r.bahan_list[j];
+        let bNama = String(b && b.nama || '').trim();
+        if(!bNama) continue;
+        let found = typeof findBahanByNama === 'function' ? findBahanByNama(bNama) : null;
+        if(!found){
+          return { ok: false, error: TT('varian_bahan_tidak_ada_err', 'Bahan belum ada di daftar Bahan') + ': ' + bNama + ' (' + nm + ')' };
+        }
+        let bQtyParsed = toAngka(b.qty);
+        let bQty = (Number.isFinite(bQtyParsed) && bQtyParsed > 0) ? Math.round(bQtyParsed * 1e6) / 1e6 : 1;
+        cleanBahan.push({
+          bahan_id: String(found.id || ''),
+          nama: String(found.nama || bNama),
+          qty: bQty,
+          satuan: String(b.satuan || found.satuan || 'pcs').trim()
+        });
+      }
+      if(cleanBahan.length){
+        item.asal_tipe = asal;
+        item.bahan_list = cleanBahan;
+      }
+    }
+    out.push(item);
   }
   return { ok: true, rows: out };
 }
@@ -6748,9 +6933,21 @@ async function isiFormDariMenu(l, isDuplicate){
       rowId: 'vr_' + (_varianRowSeq++),
       id: isDuplicate ? genVarianRowId() : (String(v.id || '').trim() || genVarianRowId()),
       nama: String(v.nama || ''),
-      tambah: String(v.tambah !== undefined && v.tambah !== null ? v.tambah : 0)
+      tambah: String(v.tambah !== undefined && v.tambah !== null ? v.tambah : 0),
+      asal_tipe: (v.asal_tipe === 'tambah_bahan' || v.asal_tipe === 'naik_porsi') ? v.asal_tipe : '',
+      bahan_list: Array.isArray(v.bahan_list) ? v.bahan_list.map(function(b){
+        return {
+          nama: String(b && b.nama || ''),
+          qty: (b && b.qty !== undefined && b.qty !== null) ? String(b.qty) : '1',
+          satuan: String(b && b.satuan || ''),
+          bahan_id: String(b && b.bahan_id || '')
+        };
+      }) : []
     };
   });
+  if(_varianFormRows.length && typeof muatBahanSuggestResep === 'function'){
+    await muatBahanSuggestResep(false);
+  }
   let hasLanjutData = Number(l.diskon) > 0 || !!fotoUrl || (cara === 'porsi' && Number(l.tampil_sisa_katalog) === 1) || _varianFormRows.length > 0;
   if(detLanjut && hasLanjutData && typeof detLanjut.setAttribute === 'function') detLanjut.setAttribute('open', '');
 

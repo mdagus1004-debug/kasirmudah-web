@@ -3059,23 +3059,98 @@ function pilihTipeOrderKasir(t){
   simpanCartKasirLokal();
   renderOrderKasir();
 }
+let _varianKasirState = { menuId: '', vars: [], selected: new Set(), baseHarga: 0, baseAsli: 0, factor: 1 };
 function getVarianForMenuKasir(menuId){
   return typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(menuId, KODE) : [];
 }
+function _updateTotalVarianKasir(){
+  let sumExtra = 0;
+  _varianKasirState.vars.forEach(function(v, vi){
+    if(_varianKasirState.selected.has(vi)) sumExtra += (Number(v && v.tambah) || 0);
+  });
+  let f = _varianKasirState.factor || 1;
+  let hMenu = Math.round((_varianKasirState.baseHarga * f) * 100) / 100;
+  let hExtra = Math.round((sumExtra * f) * 100) / 100;
+  let hTotal = Math.round(((_varianKasirState.baseHarga + sumExtra) * f) * 100) / 100;
+  let elM = document.getElementById('varianKasirValHargaMenu');
+  let elE = document.getElementById('varianKasirValTambahan');
+  let elT = document.getElementById('varianKasirValTotal');
+  if(elM) elM.textContent = FM(hMenu);
+  if(elE) elE.textContent = FM(hExtra);
+  if(elT) elT.textContent = FM(hTotal);
+}
+function toggleVarianKasirCheck(vi, checked){
+  if(checked) _varianKasirState.selected.add(vi);
+  else _varianKasirState.selected.delete(vi);
+  _updateTotalVarianKasir();
+}
 function bukaVarianKasir(m, vars){
-  let title = document.getElementById('varianKasirTitle');
-  if(title) title.innerText = m.n + ' • ' + TT('pilih_varian','Pilih Varian / Topping');
-  let list = document.getElementById('varianKasirList');
   let hd = hargaDiskonMenuKasir(m);
-  if(list){
-    list.innerHTML = vars.map((v, vi) => `<button class="btn-ghost" style="width:100%;margin-top:6px;display:flex;justify-content:space-between" onclick="tambahVarianKasir('${m.id}',${vi})"><span>${esc(v.nama)}</span><b>${FM(hd.hAkhir + (Number(v.tambah)||0))}</b></button>`).join('');
+  let chActive = getActiveSaluranObjKasir();
+  let factor = chActive ? (1 + (Number(chActive.markup_persen) || 0) / 100) : 1;
+  _varianKasirState = {
+    menuId: m.id,
+    vars: Array.isArray(vars) ? vars : [],
+    selected: new Set(),
+    baseHarga: Number(hd.hAkhir) || 0,
+    baseAsli: Number(m.h) || 0,
+    factor: factor
+  };
+  let title = document.getElementById('varianKasirTitle');
+  if(title) title.innerText = m.n + ' • ' + TT('pilih_varian_berbayar','Pilih Varian Berbayar');
+  let lblC = document.getElementById('varianKasirCatatanLbl');
+  if(lblC) lblC.textContent = TT('catatan_pesanan_lbl','Catatan Pesanan');
+  let inpC = document.getElementById('varianKasirCatatan');
+  if(inpC){
+    inpC.value = '';
+    inpC.placeholder = TT('catatan_pesanan_ph','Catatan Pesanan (tulis bebas)');
   }
+  let lblM = document.getElementById('varianKasirLblHargaMenu');
+  let lblE = document.getElementById('varianKasirLblTambahan');
+  let lblT = document.getElementById('varianKasirLblTotal');
+  let btnB = document.getElementById('btnBatalVarianKasir');
+  let btnA = document.getElementById('btnTambahVarianKasir');
+  if(lblM) lblM.textContent = TT('harga_menu_lbl','Harga menu');
+  if(lblE) lblE.textContent = TT('tambahan_varian_lbl','Tambahan Varian');
+  if(lblT) lblT.textContent = TT('total','Total');
+  if(btnB) btnB.textContent = TT('batal','Batal');
+  if(btnA) btnA.textContent = TT('tambah_ke_order_btn','Tambah ke Order');
+  let list = document.getElementById('varianKasirList');
+  if(list){
+    list.innerHTML = _varianKasirState.vars.map((v, vi) => {
+      let extraDisp = Math.round(((Number(v.tambah) || 0) * factor) * 100) / 100;
+      return `<label style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line,#e5e7eb);border-radius:10px;cursor:pointer;background:var(--surface,#fff)"><span style="display:flex;align-items:center;gap:10px;min-width:0"><input type="checkbox" data-varian-idx="${vi}" style="width:18px;height:18px;min-height:18px;margin:0;flex-shrink:0" onchange="toggleVarianKasirCheck(${vi},this.checked)"><span style="font-weight:600;word-break:break-word">${esc(v.nama)}</span></span><b class="num" style="white-space:nowrap">+${FM(extraDisp)}</b></label>`;
+    }).join('');
+  }
+  _updateTotalVarianKasir();
   let mod = document.getElementById('modalVarianKasir');
   if(mod){ mod.style.display = 'flex'; mod.classList.add('open'); }
 }
 function tutupVarianKasir(){
+  _varianKasirState = { menuId: '', vars: [], selected: new Set(), baseHarga: 0, baseAsli: 0, factor: 1 };
   let mod = document.getElementById('modalVarianKasir');
   if(mod){ mod.style.display = 'none'; mod.classList.remove('open'); }
+}
+function konfirmasiVarianKasir(){
+  let id = _varianKasirState.menuId;
+  if(!id){ tutupVarianKasir(); return; }
+  let chosenList = [];
+  let sumExtra = 0;
+  _varianKasirState.vars.forEach(function(v, vi){
+    if(_varianKasirState.selected.has(vi)){
+      chosenList.push(v.nama);
+      sumExtra += (Number(v.tambah) || 0);
+    }
+  });
+  let inpC = document.getElementById('varianKasirCatatan');
+  let catatan = inpC ? String(inpC.value || '').trim().slice(0, 120) : '';
+  let vObj = {
+    nama: chosenList.join(', '),
+    tambah: Math.round(sumExtra * 100) / 100,
+    catatan: catatan
+  };
+  tutupVarianKasir();
+  tambahKeranjangKasir(id, vObj);
 }
 function tambahVarianKasir(id, vi){
   let m = db.menus.find(x => x.id === id); if(!m) return;
@@ -3107,16 +3182,17 @@ function tambahKeranjangKasir(id, chosenVarian){
     bukaVarianKasir(m, vars);
     return;
   }
-  let vNama = chosenVarian ? chosenVarian.nama : '';
+  let vNama = chosenVarian ? String(chosenVarian.nama || '').trim() : '';
+  let vCatatan = chosenVarian ? String(chosenVarian.catatan || '').trim().slice(0, 120) : '';
   let extra = chosenVarian ? (Number(chosenVarian.tambah) || 0) : 0;
   let hd = hargaDiskonMenuKasir(m);
   let chActive = getActiveSaluranObjKasir();
   let factor = chActive ? (1 + (Number(chActive.markup_persen) || 0) / 100) : 1;
   let hUnit = Math.round(((hd.hAkhir + extra) * factor) * 100) / 100;
   let hAsliUnit = Math.round((((Number(m.h) || 0) + extra) * factor) * 100) / 100;
-  let ada = keranjangKasir.find(x => (x.menuId ? x.menuId === m.id : x.nama === m.n) && (x.varian || '') === vNama && !x.hargaManual);
+  let ada = keranjangKasir.find(x => (x.menuId ? x.menuId === m.id : x.nama === m.n) && (x.varian || '') === vNama && (x.catatan || '').trim() === vCatatan && !x.hargaManual);
   if(ada){ ada.menuId = m.id; ada.qty++; }
-  else keranjangKasir.push({ menuId: m.id, nama: m.n, varian: vNama, extraHarga: extra, harga: hUnit, hAsli: hAsliUnit, diskon: hd.disc, qty: 1, catatan: '', hargaManual: false });
+  else keranjangKasir.push({ menuId: m.id, nama: m.n, varian: vNama, extraHarga: extra, harga: hUnit, hAsli: hAsliUnit, diskon: hd.disc, qty: 1, catatan: vCatatan, hargaManual: false });
   if(isResep && Number.isFinite(sisaAwal) && sisaAwal <= 0){
     setMsgOrderKasir(m.n + ' — ' + TT('peringatan_bahan_kurang_lanjut', 'Stok bahan kurang, namun pesanan resep tetap diterima. Harap perbarui stok bahan.'), true);
   } else {

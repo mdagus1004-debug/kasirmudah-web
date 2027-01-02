@@ -696,17 +696,39 @@
         row.error = _t('td_err_menu_kembar_input', 'Nama menu kembar di daftar tempel');
         return row;
       }
-      var segs = rhs.split(',').map(function(s){ return s.trim(); }).filter(Boolean);
+      var segs = [];
+      var curSeg = '';
+      var inBracket = false;
+      for(var ci = 0; ci < rhs.length; ci++){
+        var ch = rhs.charAt(ci);
+        if(ch === '[') inBracket = true;
+        else if(ch === ']') inBracket = false;
+        if(ch === ',' && !inBracket){
+          if(curSeg.trim()) segs.push(curSeg.trim());
+          curSeg = '';
+        }else{
+          curSeg += ch;
+        }
+      }
+      if(curSeg.trim()) segs.push(curSeg.trim());
       if(!segs.length){
         row.error = _t('td_err_varian_kosong', 'Daftar varian tidak boleh kosong');
         return row;
       }
+      var bahanListDb = _getBahan();
+      var bahanByName = {};
+      bahanListDb.forEach(function(b){ bahanByName[_normName(b.nama)] = b; });
       var varians = [];
+      var missingBahan = [];
+      var missingSeen = {};
       var badSeg = '';
       var mismatchErr = '';
       for(var i = 0; i < segs.length; i++){
         var seg = segs[i];
-        var m = seg.match(/^(.+?)\s+((?:(?:rp|idr|rm|myr)\.?\s*)?\+\s*(?:(?:rp|idr|rm|myr)\.?\s*)?[0-9][0-9.,]*|(?:(?:rp|idr|rm|myr)\.?\s*)[0-9][0-9.,]*|[0-9][0-9.,]*)$/i);
+        var bracketMatch = seg.match(/\[([^\]]+)\]\s*$/);
+        var mainSeg = bracketMatch ? seg.slice(0, bracketMatch.index).trim() : seg;
+        var bracketBody = bracketMatch ? bracketMatch[1].trim() : '';
+        var m = mainSeg.match(/^(.+?)\s+((?:(?:rp|idr|rm|myr)\.?\s*)?\+\s*(?:(?:rp|idr|rm|myr)\.?\s*)?[0-9][0-9.,]*|(?:(?:rp|idr|rm|myr)\.?\s*)[0-9][0-9.,]*|[0-9][0-9.,]*)$/i);
         if(!m){
           badSeg = seg;
           break;
@@ -721,7 +743,41 @@
           badSeg = seg;
           break;
         }
-        varians.push({ nama: vNama, tambah: hp.value });
+        var vItem = { nama: vNama, tambah: hp.value };
+        if(bracketBody){
+          var bColon = bracketBody.indexOf(':');
+          var bPrefix = bColon >= 0 ? bracketBody.slice(0, bColon).trim().toLowerCase() : 'bahan';
+          var bItemsRaw = bColon >= 0 ? bracketBody.slice(bColon + 1).trim() : bracketBody;
+          var asalTipe = (bPrefix.indexOf('naik') >= 0 || bPrefix.indexOf('upsize') >= 0 || bPrefix.indexOf('porsi') >= 0 || bPrefix.indexOf('saiz') >= 0)
+            ? 'naik_porsi'
+            : 'tambah_bahan';
+          var bParts = bItemsRaw.split(/[;,]/).map(function(p){ return p.trim(); }).filter(Boolean);
+          var parsedBahanList = [];
+          bParts.forEach(function(bp){
+            var bm = bp.match(/^(.+?)\s+([0-9]+(?:[.,][0-9]+)?)(?:\s+([a-zA-Z]+))?$/);
+            var bNama = bm ? bm[1].trim() : bp.trim();
+            var bQty = bm ? _parseAngkaQty(bm[2]) : 1;
+            var bSat = bm && bm[3] ? _normSatuan(bm[3]) : 'pcs';
+            if(!bNama) return;
+            if(!Number.isFinite(bQty) || bQty <= 0) bQty = 1;
+            var bKey = _normName(bNama);
+            var foundB = bahanByName[bKey];
+            if(!foundB){
+              if(!missingSeen[bKey]){
+                missingSeen[bKey] = true;
+                missingBahan.push({ nama: bNama.slice(0, 120), satuan: bSat || 'pcs' });
+              }
+              parsedBahanList.push({ nama: bNama, qty: _roundQty(bQty), satuan: bSat || 'pcs', missing: true });
+            }else{
+              parsedBahanList.push({ bahan_id: foundB.id, nama: foundB.nama, qty: _roundQty(bQty), satuan: bSat || _normSatuan(foundB.satuan) || 'pcs' });
+            }
+          });
+          if(parsedBahanList.length){
+            vItem.asal_tipe = asalTipe;
+            vItem.bahan_list = parsedBahanList;
+          }
+        }
+        varians.push(vItem);
       }
       if(mismatchErr){
         row.error = mismatchErr;
@@ -734,9 +790,17 @@
         return row;
       }
       seenMenu[menu.id] = true;
+      row.data = { menu_id: menu.id, menu_nama: menu.n || menu.nama, varians: varians };
+      if(missingBahan.length){
+        row.ok = false;
+        row.status = 'error';
+        row.missingBahan = missingBahan;
+        row.error = _t('td_err_varian_bahan_missing', 'Ada bahan varian yang belum dibuat')
+          + ': ' + missingBahan.map(function(mb){ return mb.nama; }).join(', ');
+        return row;
+      }
       row.ok = true;
       row.status = 'ok';
-      row.data = { menu_id: menu.id, menu_nama: menu.n || menu.nama, varians: varians };
       return row;
     });
   }
@@ -1117,8 +1181,21 @@
       return '<b>' + _esc(d.nama) + '</b>';
     }
     if(jenis === 'varian'){
-      var vStr = (d.varians || []).map(function(v){ return v.nama + ' +' + _fm(v.tambah); }).join(', ');
-      return '<b>' + _esc(d.menu_nama) + '</b>: ' + _esc(vStr);
+      var vParts = (d.varians || []).map(function(v){
+        var txt = _esc(v.nama) + ' +' + _esc(_fm(v.tambah));
+        if(Array.isArray(v.bahan_list) && v.bahan_list.length){
+          var bInfo = v.bahan_list.map(function(b){
+            return _esc(b.nama) + ' ' + _esc(String(b.qty)) + (b.satuan ? ' ' + _esc(_satuanLabel(b.satuan)) : '');
+          }).join(', ');
+          txt += ' <small class="text-success">[' + bInfo + ']</small>';
+        }else{
+          txt += ' <span class="tag" style="background:#fef3c7;color:#92400e;font-size:10.5px">'
+            + _esc(_t('varian_belum_asal_bahan_warn', 'Belum ada asal bahan, stok dan modal belum dihitung'))
+            + '</span>';
+        }
+        return txt;
+      }).join(', ');
+      return '<b>' + _esc(d.menu_nama) + '</b>: ' + vParts;
     }
     if(jenis === 'resep'){
       var rStr = (d.rincian || []).map(function(it){ return it.bahan_nama + ' ' + it.qty + ' ' + _satuanLabel(it.satuan); }).join(', ');
@@ -1199,7 +1276,7 @@
       var aksiHtml = '-';
       if(isErr){
         badge = '<span class="tag" style="background:#fee2e2;color:#b91c1c">' + _esc(_t('td_status_error', 'Perlu perbaikan')) + '</span>';
-        if(_state.jenis === 'resep' && Array.isArray(r.missingBahan) && r.missingBahan.length){
+        if((_state.jenis === 'resep' || _state.jenis === 'varian') && Array.isArray(r.missingBahan) && r.missingBahan.length){
           aksiHtml = '<div style="display:flex;flex-direction:column;gap:4px">'
             + r.missingBahan.map(function(mb, mIdx){
               return '<button type="button" class="btn-primary" style="min-height:28px;padding:3px 9px;font-size:11.5px;white-space:nowrap" onclick="buatBahanDariResepTempel(' + idx + ',' + mIdx + ',this)">'
@@ -1308,7 +1385,7 @@
     if(msg){ msg.textContent = ''; msg.className = 'muted'; }
     _renderTabs();
     _renderMetaText();
-    if(_state.jenis === 'bahan' || _state.jenis === 'harga_modal' || _state.jenis === 'resep'){
+    if(_state.jenis === 'bahan' || _state.jenis === 'harga_modal' || _state.jenis === 'resep' || _state.jenis === 'varian'){
       await _ensureStokDataReady();
     }
     if(_state.previewedByTab && _state.previewedByTab[nextJenis] && ta && ta.value.trim()){
@@ -1342,7 +1419,7 @@
     if(msg){ msg.textContent = ''; msg.className = 'muted'; }
     _renderTabs();
     _renderMetaText();
-    if(jenis === 'bahan' || jenis === 'harga_modal' || jenis === 'resep'){
+    if(jenis === 'bahan' || jenis === 'harga_modal' || jenis === 'resep' || jenis === 'varian'){
       await _ensureStokDataReady();
     }
     if(_state.previewedByTab && _state.previewedByTab[jenis] && ta && ta.value.trim()){
@@ -1428,7 +1505,7 @@
       _renderPreview();
       return;
     }
-    if(_state.jenis === 'bahan' || _state.jenis === 'harga_modal' || _state.jenis === 'resep'){
+    if(_state.jenis === 'bahan' || _state.jenis === 'harga_modal' || _state.jenis === 'resep' || _state.jenis === 'varian'){
       await _ensureStokDataReady();
     }
     if(_state.drafts) _state.drafts[_state.jenis] = text;
@@ -1462,7 +1539,7 @@
       var ta = document.getElementById('tdInputArea');
       if(ta && ta.value.trim()){
         if(_state.drafts) _state.drafts[_state.jenis] = ta.value;
-        _state.rows = parseListResep(ta.value);
+        _state.rows = _parseCurrentJenis(ta.value);
         _state.previewed = true;
         if(_state.previewedByTab) _state.previewedByTab[_state.jenis] = true;
       }
@@ -1479,7 +1556,7 @@
         await _ensureStokDataReady();
         var taDup = document.getElementById('tdInputArea');
         if(taDup && taDup.value.trim()){
-          _state.rows = parseListResep(taDup.value);
+          _state.rows = _parseCurrentJenis(taDup.value);
           _state.previewed = true;
         }
         updateLineCountTempelDaftar();
@@ -1669,12 +1746,23 @@
           var mid = rv.data.menu_id;
           var cur = Array.isArray(vMap[mid]) ? vMap[mid].slice() : [];
           rv.data.varians.forEach(function(nv){
+            var saveObj = { nama: nv.nama, tambah: nv.tambah };
+            if(nv.asal_tipe === 'tambah_bahan' || nv.asal_tipe === 'naik_porsi'){
+              saveObj.asal_tipe = nv.asal_tipe;
+            }
+            if(Array.isArray(nv.bahan_list) && nv.bahan_list.length){
+              saveObj.bahan_list = nv.bahan_list.map(function(b){
+                var bClean = { nama: b.nama, qty: b.qty, satuan: b.satuan || '' };
+                if(b.bahan_id) bClean.bahan_id = b.bahan_id;
+                return bClean;
+              });
+            }
             var idxExist = cur.findIndex(function(x){ return _normName(x && x.nama) === _normName(nv.nama); });
             if(idxExist >= 0){
-              cur[idxExist] = Object.assign({}, cur[idxExist], { nama: nv.nama, tambah: nv.tambah });
+              cur[idxExist] = Object.assign({}, cur[idxExist], saveObj);
             }else{
               var vid = (typeof window.makeVarianId === 'function') ? window.makeVarianId() : ('v_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6));
-              cur.push({ id: vid, nama: nv.nama, tambah: nv.tambah });
+              cur.push(Object.assign({ id: vid }, saveObj));
             }
           });
           vMap[mid] = cur;
