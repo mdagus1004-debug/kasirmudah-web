@@ -6545,20 +6545,48 @@ function hapusBarisVarianMenu(rowId){
 function renderBarisVarianForm(){
   let wrap = document.getElementById('varianRowsWrap');
   if(!wrap) return;
+  let curSim = '';
+  try{
+    if(typeof window.getMataUangSimbol === 'function') curSim = String(window.getMataUangSimbol(KODE) || '').trim();
+  }catch(_){}
+  if(curSim === 'IDR' || curSim === 'RP') curSim = 'Rp';
+  else if(curSim === 'MYR') curSim = 'RM';
+  if(!curSim){
+    let loc = '';
+    try{ loc = typeof window.localeNegaraWarung === 'function' ? window.localeNegaraWarung(KODE) : ''; }catch(_){}
+    curSim = loc === 'id-ID' ? 'Rp' : 'RM';
+  }
+  let isRp = curSim === 'Rp';
+  let langNow = '';
+  try{ langNow = typeof window.getBahasa === 'function' ? window.getBahasa() : 'id'; }catch(_){ langNow = 'id'; }
+  let exTxt = langNow === 'en'
+    ? (isRp ? 'Example: Add Egg +3000' : 'Example: Add Egg +3')
+    : (isRp ? 'Contoh: Tambah Telur +3000' : 'Contoh: Tambah Telur +3');
+  let exNoteEl = document.getElementById('varianContohNote');
+  if(exNoteEl){
+    exNoteEl.textContent = langNow === 'en'
+      ? (exTxt + '. Enter name and price for this shop, then click Save Menu.')
+      : (langNow === 'ms'
+        ? (exTxt + '. Isi nama dan harga ikut menu kedai ini, lalu klik Simpan Menu.')
+        : (exTxt + '. Isi nama dan harga sesuai menu toko ini, lalu klik Simpan Menu.'));
+  }
+  let lblHargaSym = TT('varian_harga_tambah_sym_lbl', 'Harga tambahan ({sim})').replace('{sim}', curSim);
+  let phNama = langNow === 'en' ? 'Example: Add Egg' : TT('varian_nama_ph', 'Contoh: Tambah Telur');
   if(!_varianFormRows.length){
-    wrap.innerHTML = '<div class="resep-empty muted">' + esc(TT('varian_kosong_hint', 'Belum ada varian. Tekan + Tambah Varian untuk menambah pilihan atau topping.')) + '</div>';
+    wrap.innerHTML = '<div class="resep-empty muted">' + esc(TT('varian_kosong_hint', 'Belum ada varian. Tekan + Tambah Varian untuk mengisi varian sendiri.')) + '</div>'
+      + '<small class="muted" style="display:block;margin-top:4px;font-size:11.5px">' + esc(exTxt) + '</small>';
     return;
   }
   wrap.innerHTML = _varianFormRows.map(function(row){
     return '<div class="varian-row" data-varian-row="' + escAttr(row.rowId) + '">'
       + '<div class="varian-row-main">'
       + '<div class="menu-field varian-col-nama"><label>' + esc(TT('varian_nama_lbl', 'Nama varian')) + '</label>'
-      + '<input type="text" maxlength="40" value="' + escAttr(row.nama) + '" placeholder="' + escAttr(TT('varian_nama_ph', 'Mis: Biasa, Pedas, Jumbo')) + '" oninput="updateFieldBarisVarian(\'' + escAttr(row.rowId) + '\',\'nama\',this.value)" autocomplete="off"></div>'
-      + '<div class="menu-field varian-col-harga"><label>' + esc(TT('varian_harga_tambah_lbl', 'Harga tambahan')) + '</label>'
+      + '<input type="text" maxlength="40" value="' + escAttr(row.nama) + '" placeholder="' + escAttr(phNama) + '" oninput="updateFieldBarisVarian(\'' + escAttr(row.rowId) + '\',\'nama\',this.value)" autocomplete="off"></div>'
+      + '<div class="menu-field varian-col-harga"><label>' + esc(lblHargaSym) + '</label>'
       + '<input type="text" inputmode="decimal" value="' + escAttr(row.tambah) + '" placeholder="0" oninput="updateFieldBarisVarian(\'' + escAttr(row.rowId) + '\',\'tambah\',this.value)"></div>'
       + '<button type="button" class="btn-ghost resep-del-btn" onclick="hapusBarisVarianMenu(\'' + escAttr(row.rowId) + '\')" title="' + escAttr(TT('hapus', 'Hapus')) + '">×</button>'
       + '</div></div>';
-  }).join('');
+  }).join('') + '<small class="muted" style="display:block;margin-top:4px;font-size:11.5px">' + esc(exTxt) + '</small>';
 }
 function validasiBarisVarianForm(){
   if(!_varianFormRows.length) return { ok: true, rows: [] };
