@@ -368,7 +368,7 @@ function simpanRiwayatDapurMenu(menus){
   try{
     let key = 'km_menu_dapur_hist_' + KODE;
     let map = JSON.parse(localStorage.getItem(key) || '{}') || {};
-    menus.forEach(m => { if(m && m.n && m.d) map[m.n] = m.d; });
+    menus.forEach(m => { if(m && m.n && (m.dapur_id || m.d)) map[m.n] = m.dapur_id || m.d; });
     localStorage.setItem(key, JSON.stringify(map));
   }catch(_){}
 }
@@ -436,7 +436,7 @@ async function loadAll(cb, scope){
     if(mode === 'all'){
       let d = await getAll('dapurs'), m = await getAll('menus'), mj = await getAll('mejas'), s = await getAll('stafs'), o = await getAll('orders');
       db.dapurs = d.map(x => ({ id: x.$id, nama: x.nama }));
-      db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, ditandai_habis: Number(x.ditandai_habis) === 1 }));
+      db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), dapur_id: String(x.dapur_id || ''), d: x.dapur, ditandai_habis: Number(x.ditandai_habis) === 1 }));
       db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
       db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '', dapur: x.dapur || '' }));
       db.orders = o.map(mapOrderRowDapur);
@@ -444,7 +444,7 @@ async function loadAll(cb, scope){
     }else{
       if(mode === 'menus' || mode === 'om'){
         let m = await getAll('menus');
-        db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, ditandai_habis: Number(x.ditandai_habis) === 1 }));
+        db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), dapur_id: String(x.dapur_id || ''), d: x.dapur, ditandai_habis: Number(x.ditandai_habis) === 1 }));
         simpanRiwayatDapurMenu(db.menus);
       }
       if(mode === 'orders' || mode === 'om'){
@@ -609,6 +609,7 @@ function applyMenuPatchListDapur(list){
       n: x.nama,
       h: prev ? prev.h : toAngka(x.harga),
       modal: prev ? prev.modal : toAngka(x.modal),
+      dapur_id: x.dapur_id !== undefined ? String(x.dapur_id || '') : (prev ? (prev.dapur_id || '') : ''),
       d: x.dapur !== undefined ? x.dapur : (prev ? prev.d : ''),
       ditandai_habis: Number(x.ditandai_habis) === 1
     };
@@ -736,16 +737,19 @@ function filterDapur(id){
     document.getElementById('listDapurBtn').innerHTML = db.dapurs.map(d => `<button class="btn-ghost ${d.id === dapurFilter ? 'is-active' : ''}" onclick="filterDapur('${d.id}')">${esc(d.nama)}</button>`).join('');
   }
   let histMap = bacaRiwayatDapurMenu();
-  let menuAktifNames = {};
-  db.menus.forEach(m => { menuAktifNames[m.n] = m.d; });
+  let menuAktifByName = {};
+  db.menus.forEach(m => { menuAktifByName[m.n] = { dapur_id: String(m.dapur_id || ''), d: m.d || '' }; });
+  let firstDapurId = db.dapurs[0] ? db.dapurs[0].id : dapurObj.id;
   let firstDapurNama = db.dapurs[0] ? db.dapurs[0].nama : dapurObj.nama;
   let belongsToStation = (menuName) => {
-    if(Object.prototype.hasOwnProperty.call(menuAktifNames, menuName)){
-      return menuAktifNames[menuName] === dapurObj.nama;
+    if(Object.prototype.hasOwnProperty.call(menuAktifByName, menuName)){
+      let info = menuAktifByName[menuName];
+      if(info.dapur_id) return info.dapur_id === dapurObj.id;
+      return info.d === dapurObj.nama;
     }
     // Menu sudah dihapus dari master menus: tetap tampilkan order aktif/batal di dapur riwayatnya (atau dapur utama)
-    if(histMap[menuName]) return histMap[menuName] === dapurObj.nama;
-    return dapurObj.nama === firstDapurNama;
+    if(histMap[menuName]) return histMap[menuName] === dapurObj.id || histMap[menuName] === dapurObj.nama;
+    return dapurObj.id === firstDapurId || dapurObj.nama === firstDapurNama;
   };
   let cutoffBatalMs = Date.now() - 12 * 3600 * 1000;
   let activeOrders = db.orders.filter(o => belongsToStation(o.menu) && (o.status === 'baru' || o.status === 'masak')).sort((a, b) => new Date(a.created) - new Date(b.created));
@@ -762,7 +766,7 @@ function filterDapur(id){
     let elp = formatKdsElapsed(o.created);
     let isMasak = o.status === 'masak';
     let isBatal = o.status === 'batal';
-    let deletedNotice = !Object.prototype.hasOwnProperty.call(menuAktifNames, o.menu) ? ` <span class="tag">${esc(TT('dapur_menu_dihapus','Menu dihapus'))}</span>` : '';
+    let deletedNotice = !Object.prototype.hasOwnProperty.call(menuAktifByName, o.menu) ? ` <span class="tag">${esc(TT('dapur_menu_dihapus','Menu dihapus'))}</span>` : '';
     let actionHtml = isBatal
       ? `<button class="btn-ghost" onclick="tutupBatalDapur('${o.id}')">${TT('tutup','Tutup')}</button>`
       : `${(!hematMode && o.status === 'baru') ? `<button class="btn-orange" onclick="mulaiMasakDapur('${o.id}')">${TT('masak','Masak')}</button>` : ''}<button class="btn-primary" onclick="selesaiDapur('${o.id}')">${TT('masak_selesai','Masak Selesai')}</button><button class="btn-danger" style="flex:0 0 auto" onclick="batalDapur('${o.id}')">${TT('batal','Batal')}</button>`;

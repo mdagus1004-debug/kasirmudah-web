@@ -175,6 +175,16 @@ async function ensurePaketGSchema(env) {
         if (!/duplicate column/i.test(String((e && e.message) || e))) throw e;
       }
     }
+    if (mCols.size && !mCols.has('dapur_id')) {
+      try {
+        await env.DB.prepare("ALTER TABLE menus ADD COLUMN dapur_id TEXT NOT NULL DEFAULT ''").run();
+      } catch (e) {
+        if (!/duplicate column/i.test(String((e && e.message) || e))) throw e;
+      }
+      try {
+        await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_menus_kedai_dapur_id ON menus (kedai, dapur_id)').run();
+      } catch (_) {}
+    }
   } catch (_) {}
   try {
     const tblRow = await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'pergerakan_stok'").first();

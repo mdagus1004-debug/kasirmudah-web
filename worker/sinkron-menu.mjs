@@ -213,7 +213,8 @@ async function handleCabangMenuSync(env, ctx, auth, body) {
         nama: String(src.nama || '').trim(),
         harga: hargaAsal,
         modal: manualModal !== null ? manualModal : 0,
-        dapur: String(src.dapur || '').trim(),
+        dapur: '',
+        dapur_id: String(src.dapur_id || '').trim(),
         kategori: String(src.kategori || 'Makanan').trim() || 'Makanan',
         stok: 0,
         diskon: Math.min(100, Math.max(0, Math.floor(Number(src.diskon) || 0))),
@@ -262,14 +263,15 @@ async function handleCabangMenuSync(env, ctx, auth, body) {
   for (const ins of toInsert) {
     stmts.push(
       env.DB.prepare(
-        'INSERT INTO menus (id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, cara_stok, ditandai_habis, ditandai_habis_oleh, ditandai_habis_pada, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0, ?, ?, ?, ?)'
+        'INSERT INTO menus (id, kedai, nama, harga, modal, dapur, dapur_id, kategori, stok, diskon, foto_url, cara_stok, ditandai_habis, ditandai_habis_oleh, ditandai_habis_pada, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0, ?, ?, ?, ?)'
       ).bind(
         ins.id,
         ins.kedai,
         ins.nama,
         ins.harga,
         ins.modal,
-        ins.dapur,
+        '',
+        ins.dapur_id || '',
         ins.kategori,
         ins.diskon,
         ins.foto_url,

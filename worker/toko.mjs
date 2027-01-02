@@ -1165,18 +1165,18 @@ async function seedDemoShopIfEmpty(db, hashPin, negaraRaw = '') {
   }
 
   const menus = [
-    ['mn_demo_1', 'Nasi Goreng Spesial', 15, 7, 'Dapur Utama', 'Makanan', 50],
-    ['mn_demo_2', 'Ayam Bakar Madu', 18, 9, 'Dapur Utama', 'Makanan', 50],
-    ['mn_demo_3', 'Es Teh Manis', 4, 1, 'Minuman', 'Minuman', 50],
-    ['mn_demo_4', 'Kopi Susu', 7, 2, 'Minuman', 'Minuman', 50],
+    ['mn_demo_1', 'Nasi Goreng Spesial', 15, 7, 'dap_demo_1', 'Makanan', 50],
+    ['mn_demo_2', 'Ayam Bakar Madu', 18, 9, 'dap_demo_1', 'Makanan', 50],
+    ['mn_demo_3', 'Es Teh Manis', 4, 1, 'dap_demo_2', 'Minuman', 50],
+    ['mn_demo_4', 'Kopi Susu', 7, 2, 'dap_demo_2', 'Minuman', 50],
   ];
   const menuBatch = [];
   for (let idx = 0; idx < menus.length; idx++) {
-    const [id, nama, harga, modal, dapur, kategori, stokAwal] = menus[idx];
+    const [id, nama, harga, modal, dapurId, kategori, stokAwal] = menus[idx];
     menuBatch.push(
       db.prepare(
-        'INSERT INTO menus (id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-      ).bind(id, kode, nama, harga, modal, dapur, kategori, stokAwal, 0, '', now, now)
+        'INSERT INTO menus (id, kedai, nama, harga, modal, dapur, dapur_id, kategori, stok, diskon, foto_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      ).bind(id, kode, nama, harga, modal, '', dapurId, kategori, stokAwal, 0, '', now, now)
     );
     if (stokAwal > 0) {
       menuBatch.push(

@@ -3585,6 +3585,20 @@ window.kmMuatSetelahBahasa(['bos.js?v=14.6', 'bos-tempel.js?v=1.0', 'panduan-per
       <p id="tdPromptHelp" class="muted" style="margin:6px 0 0;font-size:11.5px;line-height:1.4">Tempel apa saja, otomatis jadi rapi: Nama - Harga</p>
     </div>
     <p id="tdTreeContextInfo" class="hidden" style="margin:0 0 8px;padding:8px 10px;border-radius:8px;background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;font-size:12px;line-height:1.4"></p>
+    <div id="tdMenuTargetWrap" style="margin:0 0 10px;padding:9px 10px;border-radius:10px;border:1px solid var(--line-soft);background:#f8fafc">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+        <div id="tdSelDapurCol" style="flex:1 1 170px;min-width:140px">
+          <label for="tdSelDapur" id="tdLblSelDapur" style="display:block;font-size:12px;font-weight:700;margin-bottom:3px" data-i18n="td_lbl_pilih_dapur">Pilih Dapur</label>
+          <select id="tdSelDapur" style="width:100%;min-height:36px" onchange="ubahTargetDapurTempelDaftar(this.value)"></select>
+          <div id="tdSingleDapurBadge" class="hidden" style="padding:7px 10px;border-radius:8px;background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;font-size:12px;font-weight:700">Dapur Utama sudah dipilih</div>
+        </div>
+        <div id="tdSelKategoriCol" style="flex:1 1 170px;min-width:140px">
+          <label for="tdSelKategori" id="tdLblSelKategori" style="display:block;font-size:12px;font-weight:700;margin-bottom:3px" data-i18n="td_lbl_pilih_kategori">Pilih Kategori</label>
+          <select id="tdSelKategori" style="width:100%;min-height:36px" onchange="ubahTargetKategoriTempelDaftar(this.value)"></select>
+        </div>
+      </div>
+      <small id="tdMenuTargetHint" class="muted" style="display:block;margin-top:5px;font-size:11.5px" data-i18n="td_tree_hint_batch_cap">Semua baris Menu di bawah akan masuk ke Dapur dan Kategori yang dipilih.</small>
+    </div>
     <label for="tdInputArea" id="tdLblInput" data-i18n="td_lbl_input">Kotak Daftar</label>
     <textarea id="tdInputArea" rows="8" style="width:100%;margin-top:4px;font-family:inherit;font-size:13px;min-height:180px;max-height:32vh;overflow-y:auto;resize:vertical" data-i18n-ph="td_ph_input" placeholder="Tempel atau ketik daftar kamu di sini..." oninput="updateLineCountTempelDaftar()"></textarea>
     <small id="tdLineCount" class="muted" style="display:block;margin-top:4px;font-size:12px">0 baris terbaca</small>

@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS menus (
   harga REAL NOT NULL,
   modal REAL NOT NULL DEFAULT 0,
   dapur TEXT NOT NULL DEFAULT '',
+  dapur_id TEXT NOT NULL DEFAULT '',
   kategori TEXT NOT NULL DEFAULT 'Makanan',
   stok INTEGER NOT NULL DEFAULT 0,
   diskon INTEGER NOT NULL DEFAULT 0,
@@ -84,6 +85,7 @@ CREATE TABLE IF NOT EXISTS menus (
 );
 CREATE INDEX IF NOT EXISTS idx_menus_kedai ON menus (kedai);
 CREATE INDEX IF NOT EXISTS idx_menus_kedai_nama ON menus (kedai, nama);
+CREATE INDEX IF NOT EXISTS idx_menus_kedai_dapur_id ON menus (kedai, dapur_id);
 
 -- 3. mejas
 CREATE TABLE IF NOT EXISTS mejas (

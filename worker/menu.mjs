@@ -40,6 +40,7 @@ function maskMenuForRole(menuRow, role, info = null, extras = {}) {
       kedai: menuRow.kedai,
       nama: menuRow.nama,
       harga: menuRow.harga,
+      dapur_id: String(menuRow.dapur_id || ''),
       dapur: menuRow.dapur,
       kategori: menuRow.kategori,
       diskon: menuRow.diskon,
@@ -62,6 +63,7 @@ function maskMenuForRole(menuRow, role, info = null, extras = {}) {
       $id: id,
       kedai: menuRow.kedai,
       nama: menuRow.nama,
+      dapur_id: String(menuRow.dapur_id || ''),
       dapur: menuRow.dapur,
       kategori: menuRow.kategori,
       ditandai_habis: ditandaiHabis,
@@ -295,7 +297,25 @@ async function broadcastMenuUpdates(env, ctx, kedai, updatedMenus, opts = {}) {
 }
 
 // cara_stok dan ditandai_habis* sengaja tidak dimasukkan: tidak boleh diubah lewat patch menu biasa.
-const MENU_PATCH_ALLOWED_COLS = new Set(['nama', 'harga', 'modal', 'dapur', 'kategori', 'stok', 'diskon', 'foto_url', 'ambang_menipis']);
+const MENU_PATCH_ALLOWED_COLS = new Set(['nama', 'harga', 'modal', 'dapur', 'dapur_id', 'kategori', 'stok', 'diskon', 'foto_url', 'ambang_menipis']);
+
+function attachLiveDapurToMenu(row, dapurById) {
+  if (!row || typeof row !== 'object') return row;
+  const did = String(row.dapur_id || '').trim();
+  if (did && dapurById && dapurById.has(did)) {
+    return { ...row, dapur_id: did, dapur: String(dapurById.get(did) || '') };
+  }
+  return { ...row, dapur_id: did };
+}
+
+async function loadDapurNameMap(env, kedai) {
+  const rows = await d1All(env, 'dapurs', 'SELECT id, nama FROM dapurs WHERE kedai = ?', [kedai]);
+  const map = new Map();
+  for (const d of rows || []) {
+    if (d && d.id) map.set(String(d.id), String(d.nama || '').trim());
+  }
+  return map;
+}
 
 async function applyMenuPatchForBos(env, ctx, auth, menuId, patch, opts = {}) {
   const now = opts.now || new Date().toISOString();
@@ -311,10 +331,12 @@ async function applyMenuPatchForBos(env, ctx, auth, menuId, patch, opts = {}) {
   } else {
     await d1Run(env, 'UPDATE menus SET ' + sets.join(', ') + ' WHERE id = ? AND kedai = ?', vals);
   }
-  const [updated, versiMenu] = await Promise.all([
+  const [rawUpdated, versiMenu, dapurById] = await Promise.all([
     getD1RowById(env, 'menus', menuId),
     bumpShopMenuVersion(env, auth.kode),
+    loadDapurNameMap(env, auth.kode).catch(() => new Map()),
   ]);
+  const updated = attachLiveDapurToMenu(rawUpdated, dapurById);
   let info = null;
   if (updated && String(updated.cara_stok || '').trim().toLowerCase() === 'resep') {
     const loaded = await loadMenuInfoMap(env, auth.kode).catch(() => ({ infoMap: new Map() }));
@@ -421,6 +443,8 @@ export {
   broadcastMenuUpdates,
   MENU_PATCH_ALLOWED_COLS,
   applyMenuPatchForBos,
+  attachLiveDapurToMenu,
+  loadDapurNameMap,
   parseMenuVarianListServer,
   getShopMenuVersion,
   bumpShopMenuVersion,

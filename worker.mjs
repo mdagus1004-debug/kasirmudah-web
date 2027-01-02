@@ -10,7 +10,7 @@ import { CD_ROLE, CD_WS_TICKET_PREFIX, verifyCdDeviceToken, startCustomerDisplay
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
 import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegramMessageText, editTelegramMessageCaption, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { translateErrorMessage } from './worker/error-messages.mjs';
-import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
+import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, attachLiveDapurToMenu, loadDapurNameMap, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
 import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, ALASAN_OPNAME_KURANG_LIST, normCaraStok, isStokBahanKosong, parseNullableStokBahan, ensurePaketEColumns, ensurePaketGSchema, parseOptionalAmbangMenipis, parseOptionalAmbangMenu, normalisasiAlasanKurangBahan, normalisasiAlasanOpnameKurang, normalisasiSatuan, isSatuanKnown, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungModalDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, buildVerifikasiOrdersPlan, getSemakPagiCandidates } from './worker/stok.mjs';
 import { ORDER_TOTAL_TOLERANCE, ALASAN_BATAL_LIST, normalisasiAlasanBatal, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing, broadcastOrderUpdates, normalizeMixedPaymentParts, allocatePaymentPartsToOrders, attachPaymentPartsToOrders, parseTableGroupRow, listActiveTableGroups, dissolveEmptyTableGroups, extractVariantBahanNeedsServer } from './worker/pesanan.mjs';
 import { BACKUP_TIMEZONE, DEFAULT_SHOP_NEGARA, normalizeNegaraKode, getNegaraPreset, isTimezoneAllowedForNegara, isPajakModeAllowedForNegara, getMetodeNonTunaiForNegara, isPaymentMethodAllowedForNegara, normalizeModeRestoran, resolveModeRestoran, normalizeTampilkanPelayan, resolveTampilkanPelayan, buildNewShopSettingsInsertStmts, parseCurrencyFromSettingRow, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa, getShopNegara, setShopNegara, adminCorrectShopNegara, loadCoreShopSettings, checkCurrencyChangeAllowed, adminUnlockAndChangeCurrency } from './worker/toko.mjs';
@@ -3165,25 +3165,35 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           ).bind(licId, kodeBaru, namaCabang, emailCabang, '', 0, '', tierCabang, periodeCabang, '', qCabang.max_kasir, qCabang.max_pelayan, qCabang.max_dapur, qCabang.max_staf_dapur, qCabang.max_meja, qCabang.max_menu, katalogCabang, 'setup', auth.kode, negaraCabang, mataUangCabang, layarTokenCabang, now, now),
         ];
 
+        const dapurIdMap = new Map();
+        const dapurNameMap = new Map();
         for (const d of dapursInduk) {
+          const newDid = makeRowIdSafe();
+          const dNama = String(d.nama || '').trim();
+          if (d.id) dapurIdMap.set(String(d.id), newDid);
+          if (dNama) dapurNameMap.set(dNama.toLowerCase(), newDid);
           stmts.push(
             env.DB.prepare('INSERT INTO dapurs (id, kedai, nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
-              .bind(makeRowIdSafe(), kodeBaru, String(d.nama || '').trim(), now, now)
+              .bind(newDid, kodeBaru, dNama, now, now)
           );
         }
         for (const m of menusInduk) {
           const hargaCabang = lintasNegara ? 0 : Math.round(Number(m.harga) || 0);
           const modalCabang = lintasNegara ? 0 : Math.max(0, Math.round(Number(m.modal) || 0));
+          const oldDid = String(m.dapur_id || '').trim();
+          const oldDNama = String(m.dapur || '').trim().toLowerCase();
+          const mappedDid = (oldDid && dapurIdMap.get(oldDid)) || (oldDNama && dapurNameMap.get(oldDNama)) || '';
           stmts.push(
             env.DB.prepare(
-              'INSERT INTO menus (id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+              'INSERT INTO menus (id, kedai, nama, harga, modal, dapur, dapur_id, kategori, stok, diskon, foto_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             ).bind(
               makeRowIdSafe(),
               kodeBaru,
               String(m.nama || '').trim(),
               hargaCabang,
               modalCabang,
-              String(m.dapur || '').trim(),
+              '',
+              mappedDid,
               String(m.kategori || 'Makanan').trim(),
               0,
               Math.min(100, Math.max(0, Math.floor(Number(m.diskon) || 0))),
@@ -3520,6 +3530,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         const qDapur = checkQuotaLimit(lisDapur, 'dapur', existingDapurs.length, 1);
         if (!qDapur.ok) {
+          const dLang = String(body?.bahasa || raw?.bahasa || 'id').trim().toLowerCase();
+          const friendlyQuotaMsg = dLang === 'en'
+            ? 'Your plan kitchen limit is full. Add a kitchen add-on first to add another kitchen.'
+            : (dLang === 'ms'
+              ? 'Had dapur pada pakej anda sudah penuh. Tambah pakej dapur dulu untuk menambah dapur baharu.'
+              : 'Batas dapur pada paketmu sudah penuh. Tambah paket dapur dulu untuk menambah dapur baru.');
           return json({
             ok: false,
             quotaFull: true,
@@ -3527,7 +3543,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             jenis: qDapur.jenis,
             batas: qDapur.batas,
             terpakai: qDapur.terpakai,
-            error: qDapur.error,
+            error: friendlyQuotaMsg,
           }, 403);
         }
         const now = new Date().toISOString();
@@ -3791,29 +3807,32 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         if (auth.isKatalog) {
-          const [rawRows, versiMenu] = await Promise.all([
+          await ensurePaketGSchema(env);
+          const [rawRows, versiMenu, dapurById] = await Promise.all([
             d1All(
               env,
               'menus',
-              'SELECT id, kedai, nama, harga, dapur, kategori, diskon, foto_url, cara_stok, ditandai_habis, stok, tampil_sisa_katalog, created_at, updated_at FROM menus WHERE kedai = ?',
+              'SELECT id, kedai, nama, harga, dapur, dapur_id, kategori, diskon, foto_url, cara_stok, ditandai_habis, stok, tampil_sisa_katalog, created_at, updated_at FROM menus WHERE kedai = ?',
               [auth.kode]
             ),
             getShopMenuVersion(env, auth.kode),
+            loadDapurNameMap(env, auth.kode).catch(() => new Map()),
           ]);
-          const hasResepKat = rawRows.some((m) => m && m.cara_stok === 'resep');
+          const enrichedKat = rawRows.map((m) => attachLiveDapurToMenu(m, dapurById));
+          const hasResepKat = enrichedKat.some((m) => m && m.cara_stok === 'resep');
           let katInfoMap = new Map();
           if (hasResepKat) {
             const [allRincian, allBahan] = await Promise.all([
               d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ?', [auth.kode]),
               d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]),
             ]);
-            katInfoMap = hitungInfoResepMenu(rawRows, allRincian, allBahan);
+            katInfoMap = hitungInfoResepMenu(enrichedKat, allRincian, allBahan);
           }
-          const rows = rawRows.map((m) => maskMenuForRole(m, 'katalog', katInfoMap.get(m.id) || null));
+          const rows = enrichedKat.map((m) => maskMenuForRole(m, 'katalog', katInfoMap.get(m.id) || null));
           return json({ ok: true, rows, versi_menu: versiMenu });
         }
         await ensurePaketGSchema(env);
-        const [rawShopRows, versiMenu] = await Promise.all([
+        const [rawShopRows, versiMenu, dapurById] = await Promise.all([
           d1All(
             env,
             'menus',
@@ -3821,17 +3840,19 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             [auth.kode]
           ),
           getShopMenuVersion(env, auth.kode),
+          loadDapurNameMap(env, auth.kode).catch(() => new Map()),
         ]);
-        const hasResepMenu = rawShopRows.some((m) => m && m.cara_stok === 'resep');
+        const enrichedShopRows = rawShopRows.map((m) => attachLiveDapurToMenu(m, dapurById));
+        const hasResepMenu = enrichedShopRows.some((m) => m && m.cara_stok === 'resep');
         let infoMap = new Map();
         if (hasResepMenu) {
           const [allRincian, allBahan] = await Promise.all([
             d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ?', [auth.kode]),
             d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]),
           ]);
-          infoMap = hitungInfoResepMenu(rawShopRows, allRincian, allBahan);
+          infoMap = hitungInfoResepMenu(enrichedShopRows, allRincian, allBahan);
         }
-        const enrichedRows = rawShopRows.map((m) => maskMenuForRole(m, auth.role, infoMap.get(m.id) || null));
+        const enrichedRows = enrichedShopRows.map((m) => maskMenuForRole(m, auth.role, infoMap.get(m.id) || null));
         return json({ ok: true, rows: enrichedRows, versi_menu: versiMenu });
       }
       if (path === '/api/menu/create' && method === 'POST') {
@@ -3854,8 +3875,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         const hargaInt = Math.round(harga);
         const modalInt = caraStok === 'resep' ? 0 : Math.max(0, roundUang(Number(raw?.modal) || 0));
-        const dapurStr = String(raw?.dapur || '').trim();
-        const kategoriStr = String(raw?.kategori || 'Makanan').trim();
+        const reqDapurId = String(raw?.dapur_id || '').trim();
+        const reqDapurNama = String(raw?.dapur || '').trim();
+        const kategoriStr = String(raw?.kategori || 'Makanan').trim() || 'Makanan';
         const rawStok = raw?.stok;
         const stokInt = caraStok === 'porsi'
           ? ((rawStok !== undefined && rawStok !== null && String(rawStok).trim() !== '')
@@ -3884,7 +3906,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             return json({ ok: true, duplicateIgnored: true, versi_menu: curVersi, row: existingMenu });
           }
         }
-        const existingMenus = await d1All(env, 'menus', 'SELECT id FROM menus WHERE kedai = ?', [auth.kode]);
+        const [existingMenus, existingDapurs] = await Promise.all([
+          d1All(env, 'menus', 'SELECT id FROM menus WHERE kedai = ?', [auth.kode]),
+          d1All(env, 'dapurs', 'SELECT id, nama FROM dapurs WHERE kedai = ?', [auth.kode]),
+        ]);
         const qMenu = checkQuotaLimit(lisMenu, 'menu', existingMenus.length, 1);
         if (!qMenu.ok) {
           return json({
@@ -3898,8 +3923,43 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }, 403);
         }
         const now = new Date().toISOString();
-        const insertSql = 'INSERT INTO menus (id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, cara_stok, tampil_sisa_katalog, ambang_menipis, ditandai_habis, ditandai_habis_oleh, ditandai_habis_pada, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)';
-        const insertVals = [rid, auth.kode, nama, hargaInt, modalInt, dapurStr, kategoriStr, stokInt, diskonInt, fotoStr, caraStok, tampilSisaInt, ambMenuVal, '', '', now, now];
+        let resolvedDapurId = '';
+        let resolvedDapurNama = '';
+        if (reqDapurId) {
+          const matchById = existingDapurs.find((d) => String(d.id) === reqDapurId);
+          if (matchById) {
+            resolvedDapurId = String(matchById.id);
+            resolvedDapurNama = String(matchById.nama || '');
+          }
+        }
+        if (!resolvedDapurId && reqDapurNama) {
+          const matchByName = existingDapurs.find((d) => String(d.nama || '').trim().toLowerCase() === reqDapurNama.toLowerCase());
+          if (matchByName) {
+            resolvedDapurId = String(matchByName.id);
+            resolvedDapurNama = String(matchByName.nama || '');
+          }
+        }
+        if (!resolvedDapurId && existingDapurs.length > 0) {
+          resolvedDapurId = String(existingDapurs[0].id);
+          resolvedDapurNama = String(existingDapurs[0].nama || '');
+        }
+        if (!resolvedDapurId) {
+          const qDapurFallback = checkQuotaLimit(lisMenu, 'dapur', existingDapurs.length, 1);
+          if (qDapurFallback.ok) {
+            const cLang = String(body?.bahasa || raw?.bahasa || 'id').trim().toLowerCase();
+            resolvedDapurNama = cLang === 'en' ? 'Main Kitchen' : 'Dapur Utama';
+            resolvedDapurId = makeRowIdSafe('dap_' + auth.kode.replace(/[^A-Z0-9]/g, '').slice(0, 20) + '_1');
+            try {
+              await d1Run(env, 'INSERT INTO dapurs (id, kedai, nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [resolvedDapurId, auth.kode, resolvedDapurNama, now, now]);
+              broadcastToKedai(env, ctx, auth.kode, 'dapur_created', { id: resolvedDapurId, $id: resolvedDapurId, kedai: auth.kode, nama: resolvedDapurNama, created_at: now, updated_at: now }, ALL_SHOP_ROLES);
+            } catch (err) {
+              if (!isDuplicateConstraintError(err)) throw err;
+            }
+          }
+        }
+        const dapurStr = resolvedDapurNama;
+        const insertSql = 'INSERT INTO menus (id, kedai, nama, harga, modal, dapur, dapur_id, kategori, stok, diskon, foto_url, cara_stok, tampil_sisa_katalog, ambang_menipis, ditandai_habis, ditandai_habis_oleh, ditandai_habis_pada, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)';
+        const insertVals = [rid, auth.kode, nama, hargaInt, modalInt, '', resolvedDapurId, kategoriStr, stokInt, diskonInt, fotoStr, caraStok, tampilSisaInt, ambMenuVal, '', '', now, now];
         try {
           for (let attempt = 0; attempt < 2; attempt++) {
             try {
@@ -3937,10 +3997,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
           throw err;
         }
-        const [created, versiMenu] = await Promise.all([
+        const [rawCreated, versiMenu, dapurByIdCreate] = await Promise.all([
           getD1RowById(env, 'menus', rid),
           bumpShopMenuVersion(env, auth.kode),
+          loadDapurNameMap(env, auth.kode).catch(() => new Map()),
         ]);
+        const created = attachLiveDapurToMenu(rawCreated, dapurByIdCreate);
         const createInfo = caraStok === 'resep'
           ? {
               dari_bahan: false,
@@ -4052,7 +4114,25 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           if (raw.modal !== undefined && Number.isFinite(Number(raw.modal)) && Number(raw.modal) >= 0 && String(existing.cara_stok || '').trim().toLowerCase() !== 'resep') {
             patch.modal = roundUang(Number(raw.modal));
           }
-          if (raw.dapur !== undefined) patch.dapur = String(raw.dapur).trim();
+          if (raw.dapur_id !== undefined || raw.dapur !== undefined) {
+            await ensurePaketGSchema(env);
+            const dapursUpd = await d1All(env, 'dapurs', 'SELECT id, nama FROM dapurs WHERE kedai = ?', [auth.kode]);
+            const rawDid = String(raw.dapur_id || '').trim();
+            const rawDNama = String(raw.dapur || '').trim();
+            let nextDid = '';
+            if (rawDid) {
+              const foundById = dapursUpd.find((d) => String(d.id) === rawDid);
+              if (foundById) nextDid = String(foundById.id);
+            }
+            if (!nextDid && rawDNama) {
+              const foundByName = dapursUpd.find((d) => String(d.nama || '').trim().toLowerCase() === rawDNama.toLowerCase());
+              if (foundByName) nextDid = String(foundByName.id);
+            }
+            if (nextDid) {
+              patch.dapur_id = nextDid;
+              patch.dapur = '';
+            }
+          }
           if (raw.kategori !== undefined) patch.kategori = String(raw.kategori).trim();
           if (raw.stok !== undefined && Number.isFinite(Number(raw.stok)) && Number(raw.stok) >= 0) patch.stok = Math.floor(Number(raw.stok));
           if (raw.diskon !== undefined && Number.isFinite(Number(raw.diskon))) patch.diskon = Math.min(100, Math.max(0, Math.floor(Number(raw.diskon))));
@@ -4139,10 +4219,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           const { updated, versiMenu } = await applyMenuPatchForBos(env, ctx, auth, id, patch, { now });
           return json({ ok: true, row: updated, versi_menu: versiMenu });
         }
-        const [updated, versiMenu] = await Promise.all([
+        const [rawUpdated, versiMenu, dapurByIdUpd] = await Promise.all([
           getD1RowById(env, 'menus', id),
           bumpShopMenuVersion(env, auth.kode),
+          loadDapurNameMap(env, auth.kode).catch(() => new Map()),
         ]);
+        const updated = attachLiveDapurToMenu(rawUpdated, dapurByIdUpd);
         let infoUpd = null;
         if (updated && String(updated.cara_stok || '').trim().toLowerCase() === 'resep') {
           const [allM, allR, allB] = await Promise.all([
@@ -4268,8 +4350,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }, 403);
         }
 
+        await ensurePaketGSchema(env);
+        let dapurIdContoh = dapurs.length ? String(dapurs[0].id || '').trim() : '';
         let dapurNama = dapurs.length ? String(dapurs[0].nama || '').trim() : '';
-        if (!dapurNama) {
+        if (!dapurIdContoh) {
           const qDapurAuto = checkQuotaLimit(lisMenu, 'dapur', dapurs.length, 1);
           if (!qDapurAuto.ok) {
             return json({
@@ -4284,6 +4368,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
           dapurNama = lang === 'en' ? 'Main Kitchen' : 'Dapur Utama';
           const dapId = makeRowIdSafe('dap_' + auth.kode.replace(/[^A-Z0-9]/g, '').slice(0, 20) + '_1');
+          dapurIdContoh = dapId;
           try {
             await d1Run(env, 'INSERT INTO dapurs (id, kedai, nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [dapId, auth.kode, dapurNama, now, now]);
             broadcastToKedai(env, ctx, auth.kode, 'dapur_created', { id: dapId, $id: dapId, kedai: auth.kode, nama: dapurNama, created_at: now, updated_at: now }, ALL_SHOP_ROLES);
@@ -4296,8 +4381,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           const hargaInt = isIdr ? item.hRp : item.hRm;
           const modalInt = isIdr ? item.mRp : item.mRm;
           return env.DB.prepare(
-            'INSERT OR IGNORE INTO menus (id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-          ).bind(rid, auth.kode, item.nama, hargaInt, modalInt, dapurNama, item.kategori, 50, 0, '', now, now);
+            'INSERT OR IGNORE INTO menus (id, kedai, nama, harga, modal, dapur, dapur_id, kategori, stok, diskon, foto_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          ).bind(rid, auth.kode, item.nama, hargaInt, modalInt, '', dapurIdContoh, item.kategori, 50, 0, '', now, now);
         });
 
         await env.DB.batch(stmts);

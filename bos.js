@@ -1323,7 +1323,7 @@ function syncPengaturanLiveBos(renderFn){
 }
 function mapMenuRowBos(x){
   let cara = (x.cara_stok === 'resep' || x.cara_stok === 'tidak') ? x.cara_stok : 'porsi';
-  let base = { id: x.$id || x.id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: cara === 'porsi' ? parseStok(x.stok) : null, diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: cara, tampil_sisa_katalog: cara === 'porsi' && Number(x.tampil_sisa_katalog) === 1 ? 1 : 0, ambang_menipis: (cara === 'porsi' && x.ambang_menipis !== null && x.ambang_menipis !== undefined && String(x.ambang_menipis).trim() !== '' && Number.isFinite(Number(x.ambang_menipis)) && Number(x.ambang_menipis) >= 0) ? Math.floor(Number(x.ambang_menipis)) : null, ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' };
+  let base = { id: x.$id || x.id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), dapur_id: String(x.dapur_id || ''), d: x.dapur, kategori: String(x.kategori || 'Makanan'), stok: cara === 'porsi' ? parseStok(x.stok) : null, diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: cara, tampil_sisa_katalog: cara === 'porsi' && Number(x.tampil_sisa_katalog) === 1 ? 1 : 0, ambang_menipis: (cara === 'porsi' && x.ambang_menipis !== null && x.ambang_menipis !== undefined && String(x.ambang_menipis).trim() !== '' && Number.isFinite(Number(x.ambang_menipis)) && Number(x.ambang_menipis) >= 0) ? Math.floor(Number(x.ambang_menipis)) : null, ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' };
   if(base.cara_stok === 'resep'){
     base.dari_bahan = Boolean(x.dari_bahan);
     base.cukup_porsi = x.cukup_porsi !== undefined ? (x.cukup_porsi === null ? null : Math.max(0, parseStok(x.cukup_porsi))) : null;
@@ -5513,7 +5513,8 @@ let imgVal = imgEl ? imgEl.value.trim() : '';
 if(imgVal) setMenuImg(n, imgVal);
 let tampilSisaEl = document.getElementById('inMenuTampilSisa');
 let tampilSisa = (modeUi === 'porsi' && tampilSisaEl && tampilSisaEl.checked) ? 1 : 0;
-let menuPayload = { nama: n, harga: bulatHargaPerNegara(h), modal: bulatHargaPerNegara(mo), dapur: d, kategori: kategori, stok: stok, diskon: disc, cara_stok: caraStokServer, tampil_sisa_katalog: tampilSisa, ambang_menipis: modeUi === 'porsi' ? ambMenuVal : null };
+let _dObjCreate = db.dapurs.find(x => x.id === d || x.nama === d);
+let menuPayload = { nama: n, harga: bulatHargaPerNegara(h), modal: bulatHargaPerNegara(mo), dapur_id: _dObjCreate ? _dObjCreate.id : '', dapur: _dObjCreate ? _dObjCreate.nama : d, kategori: kategori, stok: stok, diskon: disc, cara_stok: caraStokServer, tampil_sisa_katalog: tampilSisa, ambang_menipis: modeUi === 'porsi' ? ambMenuVal : null };
 let prevDapur = d;
 setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
 tampilFeedbackBos('loading', TT('bos_menambah_menu','Menambahkan menu') + ' "' + n + '"...');
@@ -7130,7 +7131,8 @@ async function simpanEditMenu(btn){
     }
 
     // Tidak pernah mengirim ditandai_habis* agar tanda habis manual PAKET-B3 tetap utuh.
-    let updPayload = { nama: n, harga: bulatHargaPerNegara(h), dapur: d, kategori: kategori, diskon: disc, foto_url: imgVal };
+    let _dObjEdit = db.dapurs.find(x => x.id === d || x.nama === d);
+    let updPayload = { nama: n, harga: bulatHargaPerNegara(h), dapur_id: _dObjEdit ? _dObjEdit.id : '', dapur: _dObjEdit ? _dObjEdit.nama : d, kategori: kategori, diskon: disc, foto_url: imgVal };
     if(modeUi !== 'resep') updPayload.modal = bulatHargaPerNegara(mo);
     if(modeUi === 'porsi'){
       updPayload.tampil_sisa_katalog = tampilSisa;

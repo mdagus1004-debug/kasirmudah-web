@@ -36,6 +36,10 @@
     actions: [],
     pendingAction: null,
     contextInfo: null,
+    targetDapurId: '',
+    targetKategori: '',
+    katPerDapur: {},
+    katLoaded: false,
   };
 
   var _notaState = {
@@ -2064,6 +2068,9 @@
     _renderMetaText();
     _syncTreeContextInfo();
     await _ensureStokDataReady();
+    await _syncKatPerDapurFromServer();
+    await _ensureMainDapurIfEmpty(true);
+    _syncMenuTargetControls();
     _renderTree();
     if(_state.previewedByTab && _state.previewedByTab[nextJenis] && ta && ta.value.trim()){
       _state.rows = _parseCurrentJenis(ta.value);
@@ -2099,6 +2106,7 @@
     _renderTabs();
     _renderMetaText();
     _syncTreeContextInfo();
+    _syncMenuTargetControls();
     if(jenis === 'bahan' || jenis === 'harga_modal' || jenis === 'resep' || jenis === 'varian'){
       await _ensureStokDataReady();
     }
@@ -2366,6 +2374,19 @@
     try{
       setProgress(0);
       if(_state.jenis === 'menu'){
+        await _ensureMainDapurIfEmpty(false);
+        var dapursNow = _getDapurs();
+        var targetDid = String(_treeState.targetDapurId || (dapursNow[0] && dapursNow[0].id) || '').trim();
+        var targetKat = String(_treeState.targetKategori || '').trim() || 'Makanan';
+        var katMapMenu = _getKatPerDapurMap();
+        if(targetDid){
+          var curDList = Array.isArray(katMapMenu[targetDid]) ? katMapMenu[targetDid].slice() : [];
+          if(!curDList.some(function(k){ return _normName(k) === _normName(targetKat); })){
+            curDList.push(targetKat);
+            katMapMenu[targetDid] = curDList;
+            _saveKatPerDapurMap(katMapMenu).catch(function(){});
+          }
+        }
         for(var i = 0; i < readyRows.length; i++){
           var rm = readyRows[i];
           setProgress(i + 1);
@@ -2375,7 +2396,11 @@
               await apiPost('/api/menu/update', {
                 kode_warung: kode,
                 id: rm.existing.id,
-                data: { harga: _roundPrice(rm.data.harga) },
+                data: {
+                  harga: _roundPrice(rm.data.harga),
+                  dapur_id: targetDid,
+                  kategori: targetKat,
+                },
               });
             }else{
               await apiPost('/api/menu/create', {
@@ -2384,8 +2409,8 @@
                   nama: rm.data.nama,
                   harga: _roundPrice(rm.data.harga),
                   modal: 0,
-                  dapur: rm.data.dapur || '',
-                  kategori: rm.data.kategori || 'Makanan',
+                  dapur_id: targetDid,
+                  kategori: targetKat,
                   stok: 0,
                   diskon: 0,
                   cara_stok: 'tidak',
@@ -2418,11 +2443,27 @@
           }
         }
       }else if(_state.jenis === 'kategori'){
+        await _ensureMainDapurIfEmpty(false);
+        var dapursKat = _getDapurs();
+        var katTargetDid = String(_treeState.targetDapurId || (dapursKat[0] && dapursKat[0].id) || '').trim();
+        var katPerDapur = _getKatPerDapurMap();
+        var listInDapur = (katTargetDid && Array.isArray(katPerDapur[katTargetDid])) ? katPerDapur[katTargetDid].slice() : [];
         var curKat = (typeof window.getMenuKategoriListBos === 'function') ? window.getMenuKategoriListBos().slice() : ['Makanan','Minuman','Snack','Dessert','Lainnya'];
         readyRows.forEach(function(rk){
-          curKat.push(rk.data.nama);
+          var kNama = String(rk.data.nama || '').trim();
+          if(!kNama) return;
+          if(katTargetDid && !listInDapur.some(function(x){ return _normName(x) === _normName(kNama); })){
+            listInDapur.push(kNama);
+          }
+          if(!curKat.some(function(x){ return _normName(x) === _normName(kNama); })){
+            curKat.push(kNama);
+          }
           ok++;
         });
+        if(katTargetDid){
+          katPerDapur[katTargetDid] = listInDapur;
+          await _saveKatPerDapurMap(katPerDapur);
+        }
         if(typeof window.simpanSettingServer === 'function'){
           await window.simpanSettingServer('menu_kategori', curKat, kode);
         }else{
@@ -2432,6 +2473,7 @@
         if(typeof window.renderDatalistKategoriMenu === 'function'){
           window.renderDatalistKategoriMenu(curKat);
         }
+        _syncMenuTargetControls();
       }else if(_state.jenis === 'harga_modal'){
         for(var h = 0; h < readyRows.length; h++){
           var rh = readyRows[h];
@@ -2972,6 +3014,227 @@
     return menuNama + ': ' + segs.join(', ');
   }
 
+  function _getKatPerDapurMap(){
+    if(_treeState.katPerDapur && typeof _treeState.katPerDapur === 'object' && Object.keys(_treeState.katPerDapur).length){
+      return _treeState.katPerDapur;
+    }
+    var kode = _kode();
+    if(kode && typeof localStorage !== 'undefined'){
+      try{
+        var raw = localStorage.getItem('km_menu_kategori_per_dapur_' + kode);
+        if(raw){
+          var parsed = JSON.parse(raw);
+          if(parsed && typeof parsed === 'object' && !Array.isArray(parsed)){
+            _treeState.katPerDapur = parsed;
+            return _treeState.katPerDapur;
+          }
+        }
+      }catch(_){}
+    }
+    return _treeState.katPerDapur || {};
+  }
+
+  async function _saveKatPerDapurMap(map){
+    var clean = (map && typeof map === 'object' && !Array.isArray(map)) ? map : {};
+    _treeState.katPerDapur = clean;
+    var kode = _kode();
+    if(kode && typeof localStorage !== 'undefined'){
+      try{ localStorage.setItem('km_menu_kategori_per_dapur_' + kode, JSON.stringify(clean)); }catch(_){}
+    }
+    if(kode){
+      try{
+        if(typeof window !== 'undefined' && typeof window.simpanSettingServer === 'function'){
+          await window.simpanSettingServer('menu_kategori_per_dapur', clean, kode);
+        }else if(typeof apiPost === 'function'){
+          await apiPost('/api/setting/set', { kode_warung: kode, keyPrefix: 'menu_kategori_per_dapur', data: clean });
+        }
+      }catch(_){}
+    }
+  }
+
+  async function _syncKatPerDapurFromServer(){
+    var kode = _kode();
+    if(!kode || typeof window === 'undefined' || typeof window.bacaSettingServer !== 'function') return;
+    try{
+      var srv = await window.bacaSettingServer('menu_kategori_per_dapur', kode);
+      if(srv && typeof srv === 'object' && !Array.isArray(srv)){
+        _treeState.katPerDapur = srv;
+        if(typeof localStorage !== 'undefined'){
+          try{ localStorage.setItem('km_menu_kategori_per_dapur_' + kode, JSON.stringify(srv)); }catch(_){}
+        }
+      }
+    }catch(_){}
+  }
+
+  function _resolveMenuDapurIdLocal(menu, dapurs){
+    var list = Array.isArray(dapurs) ? dapurs : _getDapurs();
+    var mDid = String((menu && menu.dapur_id) || '').trim();
+    if(mDid && list.some(function(d){ return String(d.id) === mDid; })) return mDid;
+    var mDNama = String((menu && (menu.d || menu.dapur)) || '').trim().toLowerCase();
+    if(mDNama){
+      var found = list.find(function(d){ return String(d.nama || '').trim().toLowerCase() === mDNama; });
+      if(found) return String(found.id);
+    }
+    return list[0] ? String(list[0].id) : '';
+  }
+
+  function _getKategoriListForDapur(dapurId){
+    var dapurs = _getDapurs();
+    var did = String(dapurId || '').trim();
+    var map = _getKatPerDapurMap();
+    var out = [];
+    var seen = {};
+    function pushUniq(val){
+      var s = String(val || '').trim();
+      var k = _normName(s);
+      if(!s || !k || seen[k]) return;
+      seen[k] = true;
+      out.push(s);
+    }
+    if(did && Array.isArray(map[did])){
+      map[did].forEach(pushUniq);
+    }
+    var menus = _getDedupedTreeMenus();
+    menus.forEach(function(m){
+      var mDid = _resolveMenuDapurIdLocal(m, dapurs);
+      if(did && mDid === did){
+        pushUniq(m.kategori || m.kat || '');
+      }
+    });
+    if(!out.length && dapurs.length <= 1){
+      pushUniq('Makanan');
+    }
+    return out;
+  }
+
+  async function _ensureMainDapurIfEmpty(silent){
+    var dapurs = _getDapurs();
+    if(dapurs.length > 0){
+      if(!_treeState.targetDapurId || !dapurs.some(function(d){ return String(d.id) === _treeState.targetDapurId; })){
+        _treeState.targetDapurId = String(dapurs[0].id);
+      }
+      return dapurs[0];
+    }
+    var kode = _kode();
+    if(!kode || typeof apiPost !== 'function') return null;
+    var mainNama = _t('td_dapur_utama_nama', 'Dapur Utama');
+    var langKode = (typeof BAHASA !== 'undefined' && BAHASA) ? BAHASA : 'id';
+    try{
+      var res = await apiPost('/api/dapur/create', {
+        kode_warung: kode,
+        data: { nama: mainNama },
+        bahasa: langKode,
+      });
+      var row = res && res.row;
+      if(row && (row.id || row.$id)){
+        var newD = { id: String(row.id || row.$id), nama: String(row.nama || mainNama) };
+        if(typeof db !== 'undefined' && Array.isArray(db.dapurs)){
+          db.dapurs.push(newD);
+        }
+        _treeState.targetDapurId = newD.id;
+        _treeState.targetKategori = 'Makanan';
+        var map = _getKatPerDapurMap();
+        if(!Array.isArray(map[newD.id]) || !map[newD.id].length){
+          map[newD.id] = ['Makanan'];
+          await _saveKatPerDapurMap(map);
+        }
+        return newD;
+      }
+    }catch(e){
+      if(!silent){
+        var msgEl = document.getElementById('tdStatusMsg');
+        var errTxt = (e && e.data && e.data.quotaFull)
+          ? _t('td_dapur_kuota_penuh', 'Batas dapur pada paketmu sudah penuh. Tambah paket dapur dulu untuk menambah dapur baru.')
+          : ((e && e.data && e.data.error) || (e && e.message) || '');
+        if(msgEl && errTxt){
+          msgEl.textContent = errTxt;
+          msgEl.className = 'muted text-danger';
+        }
+      }
+    }
+    return null;
+  }
+
+  function _syncMenuTargetControls(){
+    var wrap = document.getElementById('tdMenuTargetWrap');
+    var lblD = document.getElementById('tdLblSelDapur');
+    var lblK = document.getElementById('tdLblSelKategori');
+    var hintEl = document.getElementById('tdMenuTargetHint');
+    var selD = document.getElementById('tdSelDapur');
+    var badgeSingle = document.getElementById('tdSingleDapurBadge');
+    var selK = document.getElementById('tdSelKategori');
+    if(lblD) lblD.textContent = _t('td_lbl_pilih_dapur', 'Pilih Dapur');
+    if(lblK) lblK.textContent = _t('td_lbl_pilih_kategori', 'Pilih Kategori');
+    if(hintEl) hintEl.textContent = _t('td_tree_hint_batch_cap', 'Semua baris Menu di bawah akan masuk ke Dapur dan Kategori yang dipilih.');
+    if(wrap){
+      wrap.classList.toggle('hidden', _state.jenis !== 'menu');
+    }
+    var dapurs = _getDapurs();
+    if(!dapurs.length){
+      var mainNm = _t('td_dapur_utama_nama', 'Dapur Utama');
+      if(selD){ selD.innerHTML = ''; selD.classList.add('hidden'); }
+      if(badgeSingle){
+        badgeSingle.textContent = _t('td_dapur_utama_dipilih', '{nama} sudah dipilih', { nama: mainNm });
+        badgeSingle.classList.remove('hidden');
+      }
+      _treeState.targetDapurId = '';
+    }else if(dapurs.length === 1){
+      var onlyD = dapurs[0];
+      _treeState.targetDapurId = String(onlyD.id);
+      if(selD){
+        selD.innerHTML = '<option value="' + _esc(onlyD.id) + '">' + _esc(onlyD.nama) + '</option>';
+        selD.value = String(onlyD.id);
+        selD.classList.add('hidden');
+      }
+      if(badgeSingle){
+        badgeSingle.textContent = _t('td_dapur_utama_dipilih', '{nama} sudah dipilih', { nama: onlyD.nama });
+        badgeSingle.classList.remove('hidden');
+      }
+    }else{
+      if(!_treeState.targetDapurId || !dapurs.some(function(d){ return String(d.id) === _treeState.targetDapurId; })){
+        _treeState.targetDapurId = String(dapurs[0].id);
+      }
+      if(badgeSingle) badgeSingle.classList.add('hidden');
+      if(selD){
+        selD.classList.remove('hidden');
+        selD.innerHTML = dapurs.map(function(d){
+          var did = String(d.id);
+          return '<option value="' + _esc(did) + '"' + (did === _treeState.targetDapurId ? ' selected' : '') + '>' + _esc(d.nama) + '</option>';
+        }).join('');
+        selD.value = _treeState.targetDapurId;
+      }
+    }
+    var katList = _getKategoriListForDapur(_treeState.targetDapurId);
+    if(selK){
+      if(katList.length){
+        if(!_treeState.targetKategori || !katList.some(function(k){ return _normName(k) === _normName(_treeState.targetKategori); })){
+          _treeState.targetKategori = katList[0];
+        }else{
+          var matchedK = katList.find(function(k){ return _normName(k) === _normName(_treeState.targetKategori); });
+          if(matchedK) _treeState.targetKategori = matchedK;
+        }
+        selK.innerHTML = katList.map(function(k){
+          return '<option value="' + _esc(k) + '"' + (k === _treeState.targetKategori ? ' selected' : '') + '>' + _esc(k) + '</option>';
+        }).join('');
+        selK.value = _treeState.targetKategori;
+      }else{
+        _treeState.targetKategori = '';
+        selK.innerHTML = '<option value="">' + _esc(_t('td_kat_kosong_dapur', 'Belum ada kategori di dapur ini')) + '</option>';
+        selK.value = '';
+      }
+    }
+  }
+
+  function ubahTargetDapurTempelDaftar(dapurId){
+    _treeState.targetDapurId = String(dapurId || '').trim();
+    _treeState.targetKategori = '';
+    _syncMenuTargetControls();
+  }
+
+  function ubahTargetKategoriTempelDaftar(katNama){
+    _treeState.targetKategori = String(katNama || '').trim();
+  }
+
   function _renderTree(){
     var titleEl = document.getElementById('tdTreeTitle');
     var helpEl = document.getElementById('tdTreeHelp');
@@ -2992,6 +3255,7 @@
     var editCueHtml = '<span class="td-tree-edit-cue">' + _esc(lblEdit) + '</span>';
 
     var kode = _kode();
+    var allDapurs = _getDapurs();
     var allMenus = _getDedupedTreeMenus();
     var allBahan = _getDedupedTreeBahan();
     var bahanById = {};
@@ -3020,48 +3284,58 @@
       });
     });
 
-    if(!allMenus.length){
+    var lblDapur = _t('td_tree_dapur', 'Dapur');
+    var lblKat = _t('td_tree_kategori', 'Kategori');
+    var lblVar = _t('td_tree_varian', 'Varian Berbayar');
+    var lblRes = _t('td_tree_resep', 'Resep');
+    var lblBhn = _t('td_tree_bahan', 'Bahan');
+    var lblHrg = _t('td_tree_harga_beli', 'Harga Beli');
+    var lblNone = _t('td_tree_belum_ada', 'Belum ada');
+    var lblDefKat = _t('td_tree_kat_makanan', 'Makanan');
+    var lblSel = _t('td_tree_selected', 'Sedang dilihat');
+    var lblDapurKosong = _t('td_tree_dapur_kosong', 'Belum ada Menu di dapur ini.');
+
+    if(!allMenus.length && !allDapurs.length){
       listEl.innerHTML = '<p class="muted" style="margin:0;font-size:12px">'
         + _esc(_t('td_tree_empty', 'Belum ada Menu. Tempel Menu di bawah dulu.')) + '</p>';
       if(moreEl) moreEl.innerHTML = '';
     }else{
       var TREE_LIMIT = 10;
       var isCompact = allMenus.length > TREE_LIMIT && !_treeState.showAll;
-      var visibleMenus = isCompact ? allMenus.slice(0, TREE_LIMIT) : allMenus;
       var hiddenCnt = isCompact ? (allMenus.length - TREE_LIMIT) : 0;
+      var renderedMenuCount = 0;
 
-      var lblKat = _t('td_tree_kategori', 'Kategori');
-      var lblVar = _t('td_tree_varian', 'Varian Berbayar');
-      var lblRes = _t('td_tree_resep', 'Resep');
-      var lblBhn = _t('td_tree_bahan', 'Bahan');
-      var lblHrg = _t('td_tree_harga_beli', 'Harga Beli');
-      var lblNone = _t('td_tree_belum_ada', 'Belum ada');
-      var lblDefKat = _t('td_tree_kat_makanan', 'Makanan');
-      var lblSel = _t('td_tree_selected', 'Sedang dilihat');
+      // Kelompokkan Dapur -> Kategori -> Menu
+      var dapurList = allDapurs.length
+        ? allDapurs.slice()
+        : [{ id: '', nama: _t('td_dapur_utama_nama', 'Dapur Utama') }];
 
-      listEl.innerHTML = visibleMenus.map(function(m){
+      function buildMenuCardHtml(m, dObj, mKat){
         var mid = String(m.id || '');
         var mNama = String(m.n || m.nama || '').trim();
         var mHarga = m.h !== undefined ? m.h : m.harga;
         var mHargaNum = Number(mHarga);
         var mHargaDraft = Number.isFinite(mHargaNum) ? _formatNumClean(mHargaNum) : String(mHarga || '');
-        var mKat = String(m.kategori || m.kat || '').trim() || lblDefKat;
         var isSel = Boolean(_treeState.selectedMenuId && _treeState.selectedMenuId === mid);
+        var mDid = String(dObj.id || _resolveMenuDapurIdLocal(m, allDapurs) || '');
 
         var actMenuIdx = _registerTreeAction({
           jenis: 'menu',
           menuId: mid,
+          dapurId: mDid,
+          kategori: mKat,
           draft: mNama + ' - ' + mHargaDraft,
           contextInfo: null,
         });
         var actKatIdx = _registerTreeAction({
           jenis: 'kategori',
           menuId: mid,
+          dapurId: mDid,
+          kategori: mKat,
           draft: mKat,
           contextInfo: null,
         });
 
-        // Varian hanya yang berbayar (> 0); yang gratis (+0) tidak ditampilkan di pohon
         var rawVars = Array.isArray(vMap[mid]) ? vMap[mid] : (Array.isArray(m.varians) ? m.varians : []);
         var paidVars = rawVars.filter(function(v){ return v && Number(v.tambah) > 0; });
         var varBlockHtml = '';
@@ -3070,6 +3344,8 @@
             var actVarIdx = _registerTreeAction({
               jenis: 'varian',
               menuId: mid,
+              dapurId: mDid,
+              kategori: mKat,
               draft: mNama + ': ' + String(v.nama || '').trim() + ' +' + _formatNumClean(v.tambah),
               contextInfo: null,
             });
@@ -3103,6 +3379,8 @@
           var actBhnIdx = _registerTreeAction({
             jenis: 'bahan',
             menuId: mid,
+            dapurId: mDid,
+            kategori: mKat,
             draft: bNama,
             contextInfo: { type: 'bahan', nama: bNama, menus: usedMenus },
           });
@@ -3112,6 +3390,8 @@
           var actHrgIdx = _registerTreeAction({
             jenis: 'harga_modal',
             menuId: mid,
+            dapurId: mDid,
+            kategori: mKat,
             draft: hbDraft,
             contextInfo: { type: 'harga_modal', nama: bNama, menus: usedMenus },
           });
@@ -3130,6 +3410,8 @@
           var actResIdx = _registerTreeAction({
             jenis: 'resep',
             menuId: mid,
+            dapurId: mDid,
+            kategori: mKat,
             draft: _buildRecipeDraft(mNama, rinc, bahanById, bahanByName),
             contextInfo: null,
           });
@@ -3154,7 +3436,90 @@
           + resBlockHtml
           + bahanLines.join('')
           + '</div>';
+      }
+
+      var katMapRead = _getKatPerDapurMap();
+      var sectionsHtml = dapurList.map(function(dObj){
+        var did = String(dObj.id || '');
+        var dNama = String(dObj.nama || '').trim() || _t('td_dapur_utama_nama', 'Dapur Utama');
+        var dMenus = allMenus.filter(function(m){
+          var mDid = _resolveMenuDapurIdLocal(m, dapurList);
+          return mDid === did;
+        });
+
+        var actDapurIdx = _registerTreeAction({
+          jenis: 'menu',
+          menuId: '',
+          dapurId: did,
+          kategori: '',
+          draft: '',
+          contextInfo: null,
+        });
+
+        // Kategori terdaftar di dalam dapur ini + kategori dari menu yang tergabung di dapur ini
+        var katGroups = {};
+        var katOrder = [];
+        function ensureKatGroup(kRaw){
+          var kNama = String(kRaw || '').trim() || lblDefKat;
+          var kKey = _normName(kNama);
+          if(!katGroups[kKey]){
+            katGroups[kKey] = { nama: kNama, menus: [] };
+            katOrder.push(kKey);
+          }
+          return katGroups[kKey];
+        }
+        if(did && Array.isArray(katMapRead[did])){
+          katMapRead[did].forEach(ensureKatGroup);
+        }
+        dMenus.forEach(function(m){
+          var mKat = String(m.kategori || m.kat || '').trim() || lblDefKat;
+          ensureKatGroup(mKat).menus.push(m);
+        });
+
+        var katBlocksHtml = '';
+        if(!dMenus.length && !katOrder.length){
+          katBlocksHtml = '<div class="td-tree-static muted">' + _esc(lblDapurKosong) + '</div>';
+        }else{
+          katBlocksHtml = katOrder.map(function(kKey){
+            var grp = katGroups[kKey];
+            var actKatHdrIdx = _registerTreeAction({
+              jenis: 'kategori',
+              menuId: '',
+              dapurId: did,
+              kategori: grp.nama,
+              draft: grp.nama,
+              contextInfo: null,
+            });
+            var cards = [];
+            for(var mi = 0; mi < grp.menus.length; mi++){
+              if(isCompact && renderedMenuCount >= TREE_LIMIT) break;
+              renderedMenuCount++;
+              cards.push(buildMenuCardHtml(grp.menus[mi], dObj, grp.nama));
+            }
+            if(!cards.length && grp.menus.length > 0 && isCompact && renderedMenuCount >= TREE_LIMIT){
+              return '';
+            }
+            return '<div style="margin:4px 0 6px;padding-left:6px;border-left:2px solid #cbd5e1">'
+              + '<button type="button" class="td-tree-branch" style="font-weight:700;color:#334155" onclick="klikPohonKeTempel(' + actKatHdrIdx + ')">'
+              + '<span>├── ' + _esc(lblKat) + ': ' + _esc(grp.nama) + ' (' + grp.menus.length + ')</span>'
+              + editCueHtml + '</button>'
+              + (cards.length ? '<div class="td-tree-grid" style="margin-top:4px">' + cards.join('') + '</div>' : '<div class="td-tree-static muted" style="padding-left:14px">' + _esc(lblNone) + '</div>')
+              + '</div>';
+          }).filter(Boolean).join('');
+          if(!dMenus.length && katBlocksHtml){
+            katBlocksHtml += '<div class="td-tree-static muted">' + _esc(lblDapurKosong) + '</div>';
+          }
+        }
+
+        return '<div style="grid-column:1 / -1;border:1px solid var(--line-soft);border-radius:10px;padding:8px;background:#fff;margin-bottom:6px">'
+          + '<button type="button" class="td-tree-branch td-tree-branch-head" style="background:#f1f5f9" onclick="klikPohonKeTempel(' + actDapurIdx + ')">'
+          + '<span><b>' + _esc(lblDapur) + ': ' + _esc(dNama) + '</b> <small class="muted">(' + dMenus.length + ')</small></span>'
+          + editCueHtml + '</button>'
+          + katBlocksHtml
+          + '</div>';
       }).join('');
+
+      listEl.innerHTML = sectionsHtml;
 
       if(moreEl){
         if(isCompact && hiddenCnt > 0){
@@ -3235,6 +3600,12 @@
     }
     _treeState.selectedMenuId = String(target.menuId || '');
     _treeState.contextInfo = target.contextInfo || null;
+    if(target.dapurId !== undefined && target.dapurId !== ''){
+      _treeState.targetDapurId = String(target.dapurId);
+    }
+    if(target.kategori !== undefined && target.kategori !== ''){
+      _treeState.targetKategori = String(target.kategori);
+    }
     await pilihJenisTempelDaftar(target.jenis);
     if(ta) ta.value = target.draft;
     if(_state.drafts) _state.drafts[target.jenis] = target.draft;
@@ -3243,6 +3614,7 @@
     _state.previewed = false;
     _state.showAllPreview = false;
     updateLineCountTempelDaftar();
+    _syncMenuTargetControls();
     _renderTree();
     _syncTreeContextInfo();
     _renderPreview();
@@ -3344,6 +3716,7 @@
   function refreshBahasaTempelDaftar(){
     _renderTabs();
     _renderMetaText();
+    _syncMenuTargetControls();
     _renderTree();
     _syncUnsavedGuardUI();
     _syncTreeContextInfo();
@@ -3400,6 +3773,9 @@
     window.renderPohonTempelDaftar = _renderTree;
     window.klikPohonKeTempel = klikPohonKeTempel;
     window.konfirmasiUnsavedPohonTempel = konfirmasiUnsavedPohonTempel;
+    window.ubahTargetDapurTempelDaftar = ubahTargetDapurTempelDaftar;
+    window.ubahTargetKategoriTempelDaftar = ubahTargetKategoriTempelDaftar;
+    window.syncTargetDapurTempelDaftar = _syncMenuTargetControls;
     // Ekspor helper parser untuk uji otomatis
     window._tdParsers = {
       parseHargaTempel: parseHargaTempel,
