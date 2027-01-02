@@ -29,7 +29,7 @@
 
   var _notaState = {
     rows: [],
-    allowNew: false,
+    allowNew: true,
   };
 
   var _opnameTempelState = {
@@ -1008,6 +1008,7 @@
     var lines = _splitLines(text);
     var bahanList = _getBahan();
     var byName = {};
+    var seenKeys = {};
     bahanList.forEach(function(b){ byName[_normName(b.nama)] = b; });
     return lines.map(function(raw, idx){
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', note: '', data: null };
@@ -1041,6 +1042,11 @@
       }
       var b = byName[_normName(nama)];
       if(b){
+        var dupKey = _normName(b.nama);
+        if(seenKeys[dupKey]){
+          row.error = _t('td_err_bahan_ganda_nota', 'Nama bahan ganda dalam 1 tempelan. Gabung jadi 1 baris atau hapus 1 baris.');
+          return row;
+        }
         var satDb = _normSatuan(b.satuan);
         var satIn = satRaw ? _normSatuan(satRaw) : satDb;
         if(satRaw && !_isSatuanKnown(satRaw)){
@@ -1048,12 +1054,15 @@
           return row;
         }
         if(!_satuanSekeluarga(satIn, satDb)){
-          row.error = _t('td_err_satuan_beda_keluarga', 'Satuan tidak sekeluarga dengan satuan bahan') + ' (' + _satuanLabel(satIn) + ' ≠ ' + _satuanLabel(satDb) + ')';
+          row.error = _t('td_err_satuan_beda_keluarga', 'Satuan tidak sekeluarga dengan satuan bahan')
+            + ' (' + _satuanLabel(satIn) + ' ≠ ' + _satuanLabel(satDb) + '). '
+            + _t('td_fix_satuan_beda_nota_tpl', 'Ganti satuan jadi {satuan}, atau hapus baris ini.', { satuan: _satuanLabel(satDb) });
           return row;
         }
         var qtyDb = _konversiQty(qty, satIn, satDb);
         var hargaSatuan = Math.round((tp.value / qtyDb) * 1e6) / 1e6;
         var converted = satIn !== satDb;
+        seenKeys[dupKey] = true;
         row.ok = true;
         row.status = converted ? 'konversi' : 'ok';
         row.data = {
@@ -1069,6 +1078,11 @@
           row.note = _t('td_lbl_dikonversi_dari', 'dikonversi dari') + ' ' + qty + ' ' + _satuanLabel(satIn);
         }
       }else{
+        var newDupKey = _normName(nama);
+        if(seenKeys[newDupKey]){
+          row.error = _t('td_err_bahan_ganda_nota', 'Nama bahan ganda dalam 1 tempelan. Gabung jadi 1 baris atau hapus 1 baris.');
+          return row;
+        }
         if(!satRaw){
           row.error = _t('td_err_satuan_wajib', 'Satuan wajib diisi');
           return row;
@@ -1078,10 +1092,11 @@
           return row;
         }
         if(!allowNew){
-          row.error = _t('td_err_bahan_tidak_ada', 'Bahan tidak ditemukan di daftar bahan');
+          row.error = _t('td_err_bahan_tidak_ada_nota_tpl', 'Bahan {nama} tidak ditemukan. Nyalakan centang Izinkan tambah bahan baru, atau hapus baris ini.', { nama: nama.slice(0, 120) });
           return row;
         }
         var satCanon = _normSatuan(satRaw);
+        seenKeys[newDupKey] = true;
         row.ok = true;
         row.status = 'ok';
         row.note = _t('td_lbl_bahan_baru_nota', 'Bahan baru (akan dibuat saat simpan nota)');
@@ -2031,8 +2046,12 @@
     if(btnAp) btnAp.textContent = _t('td_btn_terapkan_nota', 'Isi Baris Nota');
     var btnPm = document.getElementById('btnPmbTempelSalinContoh');
     if(btnPm) btnPm.textContent = _t('td_btn_salin_contoh', 'Salin Contoh');
+    var chkNew = document.getElementById('chkPmbTempelAllowNew');
+    if(chkNew) chkNew.checked = Boolean(_notaState.allowNew);
     var lblNew = document.getElementById('lblPmbTempelAllowNew');
     if(lblNew) lblNew.textContent = _t('td_btn_buat_bahan_baru_nota', 'Izinkan tambah bahan baru sekalian');
+    var hintNew = document.getElementById('pmbTempelAllowNewHint');
+    if(hintNew) hintNew.textContent = _t('td_hint_bahan_baru_nota', 'Bahan baru akan dibuat saat simpan nota.');
     updateLineCountNota();
   }
 
@@ -2055,13 +2074,20 @@
       var bg = r.ok ? (r.status === 'konversi' ? 'rgba(245,158,11,.10)' : 'transparent') : 'rgba(239,68,68,.09)';
       var desc = r.ok
         ? '<b>' + _esc(r.data.is_new ? r.data.nama_baru : r.data.nama) + '</b> • ' + _esc(r.data.qty + ' ' + _satuanLabel(r.data.satuan)) + ' • ' + _esc(_fm(r.data.total)) + (r.note ? '<br><small class="muted">' + _esc(r.note) + '</small>' : '')
-        : '<span class="text-danger">' + _esc(r.error) + '</span>';
+        : '<b>' + _esc(r.raw || '') + '</b> | <span class="text-danger">' + _esc(r.error) + '</span>';
       return '<tr style="background:' + bg + ';border-bottom:1px solid var(--line-soft)">'
         + '<td style="padding:4px 6px;font-size:11.5px">' + r.no + '</td>'
         + '<td style="padding:4px 6px;font-size:11.5px">' + desc + '</td>'
         + '</tr>';
     }).join('');
-    wrap.innerHTML = '<div class="muted" style="font-size:11.5px;margin:4px 0">'
+    var errBanner = '';
+    if(errCount > 0){
+      errBanner = '<div class="text-danger" style="font-size:12px;font-weight:600;margin:4px 0 6px;padding:6px 8px;border-radius:8px;background:rgba(239,68,68,.09)">'
+        + _esc(_t('td_nota_merah_banner_tpl', 'Ada {err} baris merah dari {total} baris. {ok} baris hijau belum bisa masuk. Betulkan atau hapus {err} baris merah itu saja, tidak perlu ulang semua.', { err: errCount, total: rows.length, ok: okCount }))
+        + '</div>';
+    }
+    wrap.innerHTML = errBanner
+      + '<div class="muted" style="font-size:11.5px;margin:4px 0">'
       + _esc(_t('td_ringkasan_tpl', 'Total {total} baris • {ok} siap • {err} perlu perbaikan', { total: rows.length, ok: okCount, err: errCount }))
       + (okCount > 0 ? ' • ' + _esc(_t('td_lbl_resep_total', 'Total biaya nota')) + ': <b>' + _esc(_fm(estTotal)) + '</b>' : '')
       + '</div>'
@@ -2093,9 +2119,15 @@
 
   function terapkanTempelNota(){
     var errEl = document.getElementById('pmbTempelMsg');
-    var hasErr = _notaState.rows.some(function(r){ return !r.ok; });
-    if(!_notaState.rows.length || hasErr){
-      if(errEl){ errEl.textContent = _t('td_err_ada_merah', 'Masih ada baris merah yang perlu diperbaiki atau dihapus dari teks sebelum menyimpan.'); errEl.className = 'muted text-danger'; }
+    var errCount = _notaState.rows.filter(function(r){ return !r.ok; }).length;
+    var okCount = _notaState.rows.length - errCount;
+    if(!_notaState.rows.length || errCount > 0){
+      if(errEl){
+        errEl.textContent = errCount > 0
+          ? _t('td_nota_merah_banner_tpl', 'Ada {err} baris merah dari {total} baris. {ok} baris hijau belum bisa masuk. Betulkan atau hapus {err} baris merah itu saja, tidak perlu ulang semua.', { err: errCount, total: _notaState.rows.length, ok: okCount })
+          : _t('td_err_ada_merah', 'Masih ada baris merah yang perlu diperbaiki atau dihapus dari teks sebelum menyimpan.');
+        errEl.className = 'muted text-danger';
+      }
       return;
     }
     var items = _notaState.rows.map(function(r){ return r.data; });

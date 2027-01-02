@@ -2382,9 +2382,10 @@ Format: Nama Bahan - Jumlah Satuan - Total Harga. Periksa dulu sebelum simpan.</
       <textarea id="pmbTempelInput" rows="5" style="width:100%;font-family:inherit;font-size:12.5px;max-height:28vh;overflow-y:auto;resize:vertical" placeholder="" oninput="updateLineCountNota()"></textarea>
       <small id="pmbTempelLineCount" class="muted" style="display:block;margin-top:4px;font-size:11.5px">0 baris terbaca</small>
       <label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;cursor:pointer">
-        <input type="checkbox" id="chkPmbTempelAllowNew" style="width:auto;min-height:auto" onchange="onToggleAllowNewNota(this.checked)">
+        <input type="checkbox" id="chkPmbTempelAllowNew" checked style="width:auto;min-height:auto" onchange="onToggleAllowNewNota(this.checked)">
         <span id="lblPmbTempelAllowNew" data-i18n="td_btn_buat_bahan_baru_nota">Izinkan tambah bahan baru sekalian</span>
       </label>
+      <small id="pmbTempelAllowNewHint" class="muted" style="display:block;margin:2px 0 0 22px;font-size:11px" data-i18n="td_hint_bahan_baru_nota">Bahan baru akan dibuat saat simpan nota.</small>
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">
         <button type="button" class="btn-ghost bos-btn-30" id="btnPmbTempelSalinContoh" onclick="salinContohTempelDaftar('pembelian')" style="padding:4px 10px;font-size:12px" data-i18n="td_btn_salin_contoh">Salin Contoh</button>
         <button type="button" class="btn-ghost bos-btn-30" id="btnPmbTempelPratinjau" onclick="pratinjauTempelNota()" style="padding:4px 10px;font-size:12px" data-i18n="td_btn_pratinjau">Pratinjau</button>
