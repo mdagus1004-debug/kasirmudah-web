@@ -416,6 +416,7 @@
     s = s.replace(/\s*[,.]+\s*=\s*/g, ' - ');
     s = s.replace(/\s*=\s*/g, ' - ');
     s = s.replace(/\s*,(?=\s*(?:-|:|\|))/g, '');
+    s = s.replace(/\s*['`’‘]+(?=\s*(?:-|:|\|))/g, '');
     s = s.replace(/\.(?=(?:-|:|\|))/g, '');
     // Gabungkan pemisah ganda / campuran (contoh: "- -", "- —", "— —", "-;", ";-", "-:", "-|", "- -Rp20.000")
     // Kecualikan mode "bahan" agar pola stok kosong "Beras - - kg" tetap utuh,
@@ -2054,10 +2055,14 @@
       _renderPreview();
       return;
     }
+    var cleaned = _formatTeksPasteTempel(text, _state.jenis || 'menu');
+    if(ta && cleaned !== text) ta.value = cleaned;
+    text = cleaned;
+    if(_state.drafts) _state.drafts[_state.jenis] = text;
+    updateLineCountTempelDaftar();
     if(_state.jenis === 'bahan' || _state.jenis === 'harga_modal' || _state.jenis === 'resep' || _state.jenis === 'varian'){
       await _ensureStokDataReady();
     }
-    if(_state.drafts) _state.drafts[_state.jenis] = text;
     _state.rows = _parseCurrentJenis(text);
     _state.previewed = true;
     if(_state.previewedByTab) _state.previewedByTab[_state.jenis] = true;
@@ -2528,6 +2533,10 @@
       _renderPreviewNota();
       return;
     }
+    var cleanedNota = _formatTeksPasteTempel(text, 'pembelian');
+    if(ta && cleanedNota !== text) ta.value = cleanedNota;
+    text = cleanedNota;
+    updateLineCountNota();
     await _ensureStokDataReady();
     _notaState.rows = parseListPembelian(text, _notaState.allowNew);
     _renderPreviewNota();
@@ -2628,6 +2637,10 @@
       _renderPreviewOpname();
       return;
     }
+    var cleanedOpn = _formatTeksPasteTempel(text, 'opname');
+    if(ta && cleanedOpn !== text) ta.value = cleanedOpn;
+    text = cleanedOpn;
+    updateLineCountOpname();
     _opnameTempelState.rows = parseListOpname(text);
     _renderPreviewOpname();
   }
