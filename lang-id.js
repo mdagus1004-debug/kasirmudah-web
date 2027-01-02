@@ -2325,7 +2325,7 @@
       td_btn_salin_contoh:'Salin Contoh',
       td_btn_pakai_contoh:'Isi ke Kotak',
       td_btn_salin_prompt:'Salin Contoh',
-      td_lbl_prompt_help:'Daftar masih berantakan? Tekan Salin Contoh, isi contohnya, lalu tempel ke sini.',
+      td_lbl_prompt_help:'Tempel apa saja, otomatis jadi rapi',
       td_lbl_input:'Kotak Daftar',
       td_ph_input:'Tempel atau ketik daftar kamu di sini...',
       td_btn_pratinjau:'Pratinjau',

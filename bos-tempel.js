@@ -1606,15 +1606,28 @@
     var lblContoh = document.getElementById('tdLblContoh');
     if(lblContoh) lblContoh.textContent = _t('td_lbl_contoh', 'Contoh Format');
     var promptHelp = document.getElementById('tdPromptHelp');
-    if(promptHelp) promptHelp.textContent = _t('td_lbl_prompt_help', 'Daftar masih berantakan? Tekan Salin Contoh, isi contohnya, lalu tempel ke sini.');
+    if(promptHelp){
+      var langNow = 'id';
+      try{ langNow = typeof window.getBahasa === 'function' ? window.getBahasa() : 'id'; }catch(_){ langNow = 'id'; }
+      var fmtMap = {
+        menu:        { id: 'Nama - Harga', ms: 'Nama - Harga', en: 'Name - Price' },
+        bahan:       { id: 'Nama - Jumlah - Satuan', ms: 'Nama - Jumlah - Unit', en: 'Name - Qty - Unit' },
+        resep:       { id: 'Menu: Bahan Qty Satuan, ...', ms: 'Menu: Bahan Kuantiti Unit, ...', en: 'Menu: Ingredient Qty Unit, ...' },
+        harga_modal: { id: 'Nama - Harga - Satuan', ms: 'Nama - Harga - Unit', en: 'Name - Price - Unit' },
+        kategori:    { id: '1 nama per baris', ms: '1 nama setiap baris', en: '1 name per line' },
+        meja:        { id: '1 nama per baris', ms: '1 nama setiap baris', en: '1 name per line' },
+        varian:      { id: 'Menu: Varian +Harga, ...', ms: 'Menu: Varian +Harga, ...', en: 'Menu: Variant +Price, ...' },
+      };
+      var fmtEntry = fmtMap[_state.jenis] || fmtMap.menu;
+      var fmtLabel = fmtEntry[langNow] || fmtEntry.id;
+      promptHelp.textContent = _t('td_lbl_prompt_help', 'Tempel apa saja, otomatis jadi rapi') + ': ' + fmtLabel;
+    }
     var lblInput = document.getElementById('tdLblInput');
     if(lblInput) lblInput.textContent = _t('td_lbl_input', 'Kotak Daftar');
     var ta = document.getElementById('tdInputArea');
     if(ta) ta.placeholder = _t('td_ph_input', 'Tempel atau ketik daftar kamu di sini...');
 
     var btns = [
-      ['tdBtnPakaiContoh', 'td_btn_pakai_contoh', 'Isi ke Kotak'],
-      ['tdBtnSalinContoh', 'td_btn_salin_contoh', 'Salin Contoh'],
       ['tdBtnPratinjau', 'td_btn_pratinjau', 'Pratinjau'],
       ['tdBtnBersihkan', 'td_btn_bersihkan', 'Bersihkan'],
       ['tdBtnSimpanSemua', 'td_btn_simpan_semua', 'Simpan Semua'],
@@ -2429,8 +2442,6 @@
     if(btnPr) btnPr.textContent = _t('td_btn_pratinjau', 'Pratinjau');
     var btnAp = document.getElementById('btnPmbTempelTerapkan');
     if(btnAp) btnAp.textContent = _t('td_btn_terapkan_nota', 'Isi Baris Nota');
-    var btnPm = document.getElementById('btnPmbTempelSalinContoh');
-    if(btnPm) btnPm.textContent = _t('td_btn_salin_contoh', 'Salin Contoh');
     var chkNew = document.getElementById('chkPmbTempelAllowNew');
     if(chkNew) chkNew.checked = Boolean(_notaState.allowNew);
     var lblNew = document.getElementById('lblPmbTempelAllowNew');

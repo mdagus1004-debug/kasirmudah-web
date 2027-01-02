@@ -2325,7 +2325,7 @@
       td_btn_salin_contoh:'Copy Example',
       td_btn_pakai_contoh:'Fill Box',
       td_btn_salin_prompt:'Copy Example',
-      td_lbl_prompt_help:'List still messy? Tap Copy Example, fill it in, then paste here.',
+      td_lbl_prompt_help:'Paste anything, auto-formatted',
       td_lbl_input:'List Box',
       td_ph_input:'Paste or type your list here...',
       td_btn_pratinjau:'Preview',

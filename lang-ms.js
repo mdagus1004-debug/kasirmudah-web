@@ -2325,7 +2325,7 @@
       td_btn_salin_contoh:'Salin Contoh',
       td_btn_pakai_contoh:'Isi ke Kotak',
       td_btn_salin_prompt:'Salin Contoh',
-      td_lbl_prompt_help:'Senarai masih bersepah? Tekan Salin Contoh, isi contoh itu, lalu tampal ke sini.',
+      td_lbl_prompt_help:'Tampal apa sahaja, automatik jadi kemas',
       td_lbl_input:'Kotak Senarai',
       td_ph_input:'Tampal atau taip senarai kamu di sini...',
       td_btn_pratinjau:'Pratonton',
