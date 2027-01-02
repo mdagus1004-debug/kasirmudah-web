@@ -413,6 +413,199 @@
     return s;
   }
 
+  // Format qty baku untuk paste: desimal koma -> titik, ribuan titik (aturan ID) -> tanpa titik
+  function _rapikanQtyBaku(raw){
+    var s = String(raw == null ? '' : raw).trim().replace(/\s+/g, '');
+    if(!s) return '';
+    if(/^-/.test(s)) return s;
+    if(/^[0-9]{1,3}(?:\.[0-9]{3})+,[0-9]+$/.test(s)){
+      return s.replace(/\./g, '').replace(',', '.');
+    }
+    if(/^[0-9]+,[0-9]+$/.test(s)){
+      return s.replace(',', '.');
+    }
+    if(/^[0-9]{1,3}(?:\.[0-9]{3})+$/.test(s)){
+      return s.replace(/\./g, '');
+    }
+    return s;
+  }
+
+  // Format harga baku untuk paste: buang Rp/RM bila sesuai toko & titik ribuan;
+  // JANGAN buang mata uang asing (RM di toko Rp atau Rp di toko RM) agar parser tetap tolak currency_mismatch!
+  function _rapikanHargaBaku(raw){
+    var s = String(raw == null ? '' : raw).trim();
+    if(!s) return '';
+    var hp = parseHargaTempel(s, { allowZero: false });
+    if(!hp.ok) return s;
+    return String(hp.value);
+  }
+
+  // Rapikan 1 baris menjadi format baku per tab HANYA saat paste (tidak mengubah baris ambigu 4 bagian,
+  // tidak membalik urutan Nota, tidak merusak titik nama singkatan, tidak merusak koma Resep/Varian).
+  function _formatBarisBaku(raw, mode){
+    var norm = _normalisasiBarisTempel(raw, mode);
+    if(!norm) return '';
+    if(mode === 'kategori' || mode === 'meja' || mode === 'varian'){
+      return norm;
+    }
+    if(mode === 'resep'){
+      // Rapikan ", =" atau ".=" hanya di pemisah nama menu (sebelum daftar bahan), jangan sentuh koma bahan
+      return norm.replace(/^([^:,]+?)\s*[,.]?\s*=\s*/, '$1: ');
+    }
+    if(mode === 'menu'){
+      var mParts = _splitFlexible(norm);
+      if(mParts.length === 2){
+        var mNama = mParts[0].replace(/[\s,]+$/, '').trim();
+        var mHarga = _rapikanHargaBaku(mParts[1]);
+        if(mNama && mHarga) return mNama + ' - ' + mHarga;
+        return norm;
+      }
+      if(mParts.length > 2) return norm;
+      var mSep = norm.match(/^(.+?)[,.]\s*((?:(?:rp|idr|rm|myr)\.?\s*)?(?:[+-]\s*)?[0-9][0-9.,]*)$/i);
+      if(mSep){
+        var leftClean = mSep[1].replace(/[\s,]+$/, '').trim();
+        if(!(/\d/.test(leftClean) && /[,.]\s*[0-9][0-9.,]*$/.test(leftClean))){
+          var hClean = _rapikanHargaBaku(mSep[2]);
+          if(leftClean && hClean) return leftClean + ' - ' + hClean;
+        }
+      }
+      return norm;
+    }
+    if(mode === 'bahan'){
+      var bParts = _splitFlexible(norm);
+      if(bParts.length > 3) return norm;
+      if(bParts.length === 3){
+        var bNama3 = bParts[0].trim();
+        var bQty3 = bParts[1].trim() === '' ? '' : _rapikanQtyBaku(bParts[1]);
+        var bSat3 = bParts[2].trim();
+        var bSatOut3 = _isSatuanKnown(bSat3) ? _normSatuan(bSat3) : bSat3;
+        if(bQty3 === '') return bNama3 + ' - - ' + bSatOut3;
+        return bNama3 + ' - ' + bQty3 + ' - ' + bSatOut3;
+      }
+      if(bParts.length === 2){
+        var bNama2 = bParts[0].trim();
+        var mB2 = String(bParts[1] || '').trim().match(/^([0-9]+(?:[.,][0-9]+)*)\s*([a-zA-Z]+)$/);
+        if(mB2 && _isSatuanKnown(mB2[2])){
+          return bNama2 + ' - ' + _rapikanQtyBaku(mB2[1]) + ' - ' + _normSatuan(mB2[2]);
+        }
+        var bSat2 = bParts[1].trim();
+        var bSatOut2 = _isSatuanKnown(bSat2) ? _normSatuan(bSat2) : bSat2;
+        return bNama2 + ' - ' + bSatOut2;
+      }
+      var mB1 = norm.match(/^(.+?)\s+([0-9]+(?:[.,][0-9]+)*)\s*([a-zA-Z]+)$/);
+      if(mB1 && _isSatuanKnown(mB1[3])){
+        return mB1[1].trim() + ' - ' + _rapikanQtyBaku(mB1[2]) + ' - ' + _normSatuan(mB1[3]);
+      }
+      return norm;
+    }
+    if(mode === 'harga_modal'){
+      var hParts = _splitFlexible(norm);
+      if(hParts.length > 3) return norm;
+      if(hParts.length === 3){
+        var hNama3 = hParts[0].trim();
+        var hVal3 = _rapikanHargaBaku(hParts[1]);
+        var hSat3 = hParts[2].trim();
+        var hSatOut3 = _isSatuanKnown(hSat3) ? _normSatuan(hSat3) : hSat3;
+        return hNama3 + ' - ' + hVal3 + ' - ' + hSatOut3;
+      }
+      if(hParts.length === 2){
+        var sp = _splitHargaPerSatuan(hParts[1]);
+        if(sp){
+          var hVal2 = _rapikanHargaBaku(sp.hargaRaw);
+          var hSatOut2 = _isSatuanKnown(sp.satuanRaw) ? _normSatuan(sp.satuanRaw) : sp.satuanRaw;
+          return hParts[0].trim() + ' - ' + hVal2 + ' - ' + hSatOut2;
+        }
+      }
+      return norm;
+    }
+    if(mode === 'pembelian'){
+      var pParts = _splitFlexible(norm);
+      if(pParts.length > 3) return norm;
+      if(pParts.length === 3){
+        var pNama3 = pParts[0].trim();
+        var qm3 = String(pParts[1] || '').trim().match(/^([+-]?[0-9]+(?:[.,][0-9]+)*)\s*([a-zA-Z]+)?$/);
+        var pQty3 = qm3 ? (_rapikanQtyBaku(qm3[1]) + (qm3[2] ? ' ' + (_isSatuanKnown(qm3[2]) ? _normSatuan(qm3[2]) : qm3[2]) : '')) : pParts[1].trim();
+        var pTotal3 = _rapikanHargaBaku(pParts[2]);
+        return pNama3 + ' - ' + pQty3 + ' - ' + pTotal3;
+      }
+      if(pParts.length === 2){
+        var slashParts = String(pParts[1] || '').split(/\s*(?:\/|\bper\b)\s*/i).map(function(p){ return p.trim(); }).filter(Boolean);
+        if(slashParts.length === 2 && /^[0-9]+(?:[.,][0-9]+)*\s*[a-zA-Z]+$/.test(slashParts[1])){
+          var qm2 = slashParts[1].match(/^([0-9]+(?:[.,][0-9]+)*)\s*([a-zA-Z]+)$/);
+          var pQty2 = qm2 ? (_rapikanQtyBaku(qm2[1]) + ' ' + (_isSatuanKnown(qm2[2]) ? _normSatuan(qm2[2]) : qm2[2])) : slashParts[1];
+          var pTotal2 = _rapikanHargaBaku(slashParts[0]);
+          // Urutan baku Nota: Nama - Jumlah Satuan - Total (qty dulu, total kemudian!)
+          return pParts[0].trim() + ' - ' + pQty2 + ' - ' + pTotal2;
+        }
+      }
+      return norm;
+    }
+    if(mode === 'opname'){
+      var oParts = _splitFlexible(norm);
+      if(oParts.length !== 2) return norm;
+      var qmO = String(oParts[1] || '').trim().match(/^([+-]?[0-9]+(?:[.,][0-9]+)*)\s*([a-zA-Z]+)?$/);
+      if(!qmO) return norm;
+      var oSat = qmO[2] ? (' ' + (_isSatuanKnown(qmO[2]) ? _normSatuan(qmO[2]) : qmO[2])) : '';
+      return oParts[0].trim() + ' - ' + _rapikanQtyBaku(qmO[1]) + oSat;
+    }
+    return norm;
+  }
+
+  function _formatTeksPasteTempel(text, mode){
+    var lines = String(text == null ? '' : text).replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+    return lines.map(function(line){
+      if(!String(line || '').trim()) return '';
+      return _formatBarisBaku(line, mode);
+    }).join('\n');
+  }
+
+  function _attachPasteAutoFormat(ta, getMode, onAfter){
+    if(!ta || ta.__kmPasteAutoBound) return;
+    if(typeof ta.addEventListener !== 'function') return;
+    ta.__kmPasteAutoBound = true;
+    ta.addEventListener('paste', function(e){
+      var cd = (e && e.clipboardData) || (typeof window !== 'undefined' && window.clipboardData);
+      if(!cd || typeof cd.getData !== 'function') return;
+      var pasted = cd.getData('text/plain') || cd.getData('text');
+      if(typeof pasted !== 'string' || !pasted) return;
+      var mode = typeof getMode === 'function' ? getMode() : getMode;
+      var formatted = _formatTeksPasteTempel(pasted, mode);
+      if(e && typeof e.preventDefault === 'function') e.preventDefault();
+      var val = String(ta.value || '');
+      var start = (typeof ta.selectionStart === 'number') ? ta.selectionStart : val.length;
+      var end = (typeof ta.selectionEnd === 'number') ? ta.selectionEnd : val.length;
+      var nextVal = val.slice(0, start) + formatted + val.slice(end);
+      ta.value = nextVal;
+      var caret = start + formatted.length;
+      if(typeof ta.setSelectionRange === 'function'){
+        try{ ta.setSelectionRange(caret, caret); }catch(_){}
+      }
+      if(typeof onAfter === 'function') onAfter(nextVal);
+    });
+  }
+
+  function _bindPasteAutoFormat(){
+    if(typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+    _attachPasteAutoFormat(
+      document.getElementById('tdInputArea'),
+      function(){ return _state.jenis || 'menu'; },
+      function(val){
+        if(_state.drafts) _state.drafts[_state.jenis] = val;
+        updateLineCountTempelDaftar();
+      }
+    );
+    _attachPasteAutoFormat(
+      document.getElementById('pmbTempelInput'),
+      'pembelian',
+      function(){ updateLineCountNota(); }
+    );
+    _attachPasteAutoFormat(
+      document.getElementById('opnameTempelInput'),
+      'opname',
+      function(){ updateLineCountOpname(); }
+    );
+  }
+
   function _splitByDash(line){
     // Normalisasi em-dash / en-dash ke '-' dengan spasi agar rapi
     var norm = String(line || '').replace(/\s*[–—]\s*/g, ' - ');
@@ -1635,7 +1828,6 @@
 
       return '<tr style="background:' + bg + ';border-bottom:1px solid var(--line-soft)">'
         + '<td style="padding:6px;font-size:12px;vertical-align:top">' + r.no + '</td>'
-        + '<td style="padding:6px;font-size:12px;vertical-align:top;word-break:break-word">' + _esc(r.raw) + '</td>'
         + '<td style="padding:6px;font-size:12px;vertical-align:top;word-break:break-word">' + hasil + '</td>'
         + '<td style="padding:6px;font-size:12px;vertical-align:top">' + badge + '</td>'
         + '<td style="padding:6px;font-size:12px;vertical-align:top">' + aksiHtml + '</td>'
@@ -1646,7 +1838,6 @@
       + '<table style="width:100%;border-collapse:collapse;text-align:left">'
       + '<thead><tr style="border-bottom:1px solid var(--line-soft);background:var(--surface-subtle,#f8fafc)">'
       + '<th style="padding:6px;font-size:11.5px">' + _esc(_t('td_col_no', '#')) + '</th>'
-      + '<th style="padding:6px;font-size:11.5px">' + _esc(_t('td_col_baris', 'Baris Asli')) + '</th>'
       + '<th style="padding:6px;font-size:11.5px">' + _esc(_t('td_col_hasil', 'Hasil Baca')) + '</th>'
       + '<th style="padding:6px;font-size:11.5px">' + _esc(_t('td_col_status', 'Status')) + '</th>'
       + '<th style="padding:6px;font-size:11.5px">' + _esc(_t('td_col_aksi', 'Aksi')) + '</th>'
@@ -1702,6 +1893,7 @@
   async function bukaModalTempelDaftar(jenis){
     var modal = document.getElementById('modalTempelDaftarBos');
     if(!modal) return;
+    _bindPasteAutoFormat();
     var nextJenis = MAIN_TYPES.indexOf(jenis) >= 0 ? jenis : 'menu';
     var ta = document.getElementById('tdInputArea');
     if(ta && _state.drafts && _state.jenis && modal.classList.contains('open')){
@@ -2222,6 +2414,7 @@
   function togglePanelTempelNota(){
     var panel = document.getElementById('pmbTempelPanel');
     if(!panel) return;
+    _bindPasteAutoFormat();
     var isOpen = !panel.classList.contains('hidden');
     panel.classList.toggle('hidden', isOpen);
     if(!isOpen) _renderMetaNota();
@@ -2342,6 +2535,7 @@
   function togglePanelTempelOpname(){
     var panel = document.getElementById('opnameTempelPanel');
     if(!panel) return;
+    _bindPasteAutoFormat();
     var isOpen = !panel.classList.contains('hidden');
     panel.classList.toggle('hidden', isOpen);
     if(!isOpen) _renderMetaOpname();
@@ -2489,6 +2683,14 @@
       parseListResep: parseListResep,
       parseListPembelian: parseListPembelian,
       parseListOpname: parseListOpname,
+      formatTeksPasteTempel: _formatTeksPasteTempel,
     };
+    if(typeof document !== 'undefined'){
+      if(document.readyState === 'loading' && typeof document.addEventListener === 'function'){
+        document.addEventListener('DOMContentLoaded', _bindPasteAutoFormat);
+      }else{
+        _bindPasteAutoFormat();
+      }
+    }
   }
 })();
