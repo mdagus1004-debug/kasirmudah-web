@@ -3538,8 +3538,19 @@ window.kmMuatSetelahBahasa(['bos.js?v=14.6', 'bos-tempel.js?v=1.0', 'panduan-per
     <style>
       .td-tree-grid{display:grid;grid-template-columns:1fr;gap:8px}
       @media(min-width:720px){.td-tree-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-      .td-tree-card{border:1px solid var(--line-soft);border-radius:10px;padding:9px 10px;background:#fff;cursor:pointer;text-align:left;transition:border-color .15s,background .15s}
+      .td-tree-card{border:1px solid var(--line-soft);border-radius:10px;padding:9px 10px;background:#fff;text-align:left;transition:border-color .15s,background .15s}
       .td-tree-card.is-selected{border-color:#0f766e;background:#f0fdfa}
+      .td-tree-branch{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;margin:1px 0;padding:3px 6px;border:1px solid transparent;border-radius:6px;background:transparent;text-align:left;color:inherit;font:inherit;font-size:11.5px;line-height:1.35;cursor:pointer}
+      .td-tree-branch:hover,.td-tree-branch:focus-visible{background:#e2e8f0;border-color:#94a3b8;outline:none}
+      .td-tree-branch-head{font-size:13px;padding:3px 6px;margin:0 0 2px}
+      .td-tree-branch-sub{padding-left:18px;color:#334155}
+      .td-tree-branch-inline{display:inline-flex;align-items:center;gap:5px;width:auto;padding:2px 6px;margin:1px 2px 1px 0;border:1px solid var(--line-soft);border-radius:6px;background:#f8fafc}
+      .td-tree-edit-cue{flex-shrink:0;font-size:10px;font-weight:700;color:#0f766e;background:#ccfbf1;padding:1px 5px;border-radius:4px;white-space:nowrap}
+      .td-tree-static{margin:1px 0;padding:2px 6px;font-size:11.5px;line-height:1.35}
+      .td-tree-table-btn{display:inline-flex;align-items:center;gap:5px;border:1px solid rgba(15,23,42,.12);border-radius:6px;padding:4px 8px;font-size:11.5px;font-weight:600;cursor:pointer}
+      .td-tree-table-btn:hover,.td-tree-table-btn:focus-visible{filter:brightness(.96);outline:none}
+      .td-tree-shared-btn{display:inline-flex;align-items:center;gap:5px;background:#fff;border:1px solid var(--line-soft);border-radius:6px;padding:3px 7px;font-size:11px;color:#0f172a;cursor:pointer}
+      .td-tree-shared-btn:hover,.td-tree-shared-btn:focus-visible{background:#f0fdfa;border-color:#0f766e;outline:none}
     </style>
     <div id="tdTreeSection" style="margin:0 0 10px;padding:10px;border-radius:10px;border:1px solid var(--line-soft);background:var(--surface-subtle,#f8fafc)">
       <h4 id="tdTreeTitle" style="margin:0 0 4px;font-size:13.5px" data-i18n="td_tree_title">Struktur Menu &amp; Resep - Terhubung</h4>
@@ -3556,6 +3567,14 @@ window.kmMuatSetelahBahasa(['bos.js?v=14.6', 'bos-tempel.js?v=1.0', 'panduan-per
         <small class="muted" data-i18n="td_tree_tables_empty">Belum ada Meja.</small>
       </div>
     </div>
+    <div id="tdUnsavedGuardBar" class="hidden" role="alert" style="margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#fef3c7;border:1.5px solid #f59e0b;color:#78350f">
+      <p id="tdUnsavedGuardMsg" style="margin:0 0 8px;font-size:12.5px;font-weight:700;line-height:1.4" data-i18n="td_unsaved_msg">Kotak Daftar masih ada yang belum disimpan. Mau simpan dulu atau buang?</p>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <button type="button" class="btn-primary" id="tdUnsavedBtnSave" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="konfirmasiUnsavedPohonTempel('save')" data-i18n="td_unsaved_save">Simpan dulu</button>
+        <button type="button" class="btn-ghost" id="tdUnsavedBtnDiscard" style="min-height:30px;padding:4px 10px;font-size:12px;border-color:#d97706;color:#92400e" onclick="konfirmasiUnsavedPohonTempel('discard')" data-i18n="td_unsaved_discard">Buang</button>
+        <button type="button" class="btn-ghost" id="tdUnsavedBtnCancel" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="konfirmasiUnsavedPohonTempel('cancel')" data-i18n="td_unsaved_cancel">Batal</button>
+      </div>
+    </div>
     <div id="tdTabsWrap" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
     <div style="border:1px solid var(--line-soft);border-radius:10px;padding:10px;background:var(--surface-subtle,#f8fafc);margin-bottom:10px">
       <p id="tdFormatHint" style="margin:0 0 6px;font-size:12.5px;line-height:1.45;white-space:pre-line"></p>
@@ -3565,6 +3584,7 @@ window.kmMuatSetelahBahasa(['bos.js?v=14.6', 'bos-tempel.js?v=1.0', 'panduan-per
       <pre id="tdContohText" style="margin:0;padding:8px;border-radius:8px;background:#fff;border:1px solid var(--line-soft);font-size:12px;line-height:1.45;white-space:pre-wrap;font-family:inherit"></pre>
       <p id="tdPromptHelp" class="muted" style="margin:6px 0 0;font-size:11.5px;line-height:1.4">Tempel apa saja, otomatis jadi rapi: Nama - Harga</p>
     </div>
+    <p id="tdTreeContextInfo" class="hidden" style="margin:0 0 8px;padding:8px 10px;border-radius:8px;background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;font-size:12px;line-height:1.4"></p>
     <label for="tdInputArea" id="tdLblInput" data-i18n="td_lbl_input">Kotak Daftar</label>
     <textarea id="tdInputArea" rows="8" style="width:100%;margin-top:4px;font-family:inherit;font-size:13px;min-height:180px;max-height:32vh;overflow-y:auto;resize:vertical" data-i18n-ph="td_ph_input" placeholder="Tempel atau ketik daftar kamu di sini..." oninput="updateLineCountTempelDaftar()"></textarea>
     <small id="tdLineCount" class="muted" style="display:block;margin-top:4px;font-size:12px">0 baris terbaca</small>
