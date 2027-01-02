@@ -2651,25 +2651,51 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         if (!env.ADMIN_KV) return friendlySvcErr('ADMIN_KV belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
+        const lang = resolveRequestLang(request, body, reqLang);
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const pin = String(body?.pin || '').trim();
         const cleanPeran = String(body?.peran || 'bos').trim().toLowerCase();
-        if (!cleanKode || !/^\d{4}$/.test(pin)) {
-          return json({ ok: false, error: 'Kode warung dan PIN 4 angka wajib valid.' }, 400);
-        }
         if (!['bos', 'kasir', 'pelayan', 'dapur'].includes(cleanPeran)) {
           return json({ ok: false, error: 'Peran tidak valid.' }, 400);
+        }
+        const pinBosErr = {
+          id: 'PIN Bos harus 6 angka. Contoh: 123456.',
+          ms: 'PIN Bos mesti 6 digit. Contoh: 123456.',
+          en: 'Bos PIN must be 6 digits. Example: 123456.',
+        };
+        const pinKasirErr = {
+          id: 'PIN Kasir harus 4 angka. Contoh: 1234.',
+          ms: 'PIN Juruwang mesti 4 digit. Contoh: 1234.',
+          en: 'Cashier PIN must be 4 digits. Example: 1234.',
+        };
+        const pinLockMsg = {
+          id: 'Salah PIN 5 kali. Warung ini dikunci 15 menit. Coba lagi nanti.',
+          ms: 'Salah PIN 5 kali. Kedai ini dikunci 15 minit. Cuba lagi nanti.',
+          en: 'Wrong PIN 5 times. This shop is locked for 15 minutes. Try again later.',
+        };
+        const pinFormatValid = cleanPeran === 'bos'
+          ? (/^\d{6}$/.test(pin) || /^\d{4}$/.test(pin))
+          : (/^\d{4}$/.test(pin) || /^\d{6}$/.test(pin));
+        if (!cleanKode || !pinFormatValid) {
+          const msg = cleanPeran === 'bos' ? (pinBosErr[lang] || pinBosErr.ms) : (pinKasirErr[lang] || pinKasirErr.ms);
+          return json({ ok: false, error: msg }, 400);
         }
 
         const ip = getClientIp(request);
         const rlKey = 'pin_rl:' + ip + ':' + cleanKode + ':' + cleanPeran;
+        const rlKeyShop = 'pin_rl_shop:' + cleanKode + ':' + cleanPeran;
         const now = Date.now();
-        const rlCheck = await checkLoginRateLimit(env, rlKey, now);
-        if (rlCheck.blocked) {
+        const [rlCheck, rlShopCheck] = await Promise.all([
+          checkLoginRateLimit(env, rlKey, now),
+          checkLoginRateLimit(env, rlKeyShop, now),
+        ]);
+        if (rlCheck.blocked || rlShopCheck.blocked) {
+          const retryAfterSec = Math.max(rlCheck.retryAfterSec || 0, rlShopCheck.retryAfterSec || 0, 1);
+          const lockLevel = Math.max(rlCheck.lockLevel || 0, rlShopCheck.lockLevel || 0, 1);
           return json({
-            ok: false, throttled: true, retryAfterSec: rlCheck.retryAfterSec, lockLevel: rlCheck.lockLevel,
-            error: 'Terlalu banyak percobaan PIN salah. Coba lagi dalam ' + rlCheck.retryAfterSec + ' detik.'
-          }, 429, { 'Retry-After': String(rlCheck.retryAfterSec) });
+            ok: false, throttled: true, retryAfterSec, lockLevel,
+            error: pinLockMsg[lang] || pinLockMsg.ms
+          }, 429, { 'Retry-After': String(retryAfterSec) });
         }
 
         const lis = await findLicenseByKode(env, cleanKode);
@@ -2701,15 +2727,17 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             namaStaf = 'BOS';
           }
         } else {
-          const stafs = await d1All(env, 'stafs', 'SELECT * FROM stafs WHERE kedai = ?', [kodeFinal]);
-          for (const s of stafs) {
-            const sRole = String(s.peran || '').trim().toLowerCase();
-            const sPin = String(s.pin || '').trim();
-            if ((sRole === cleanPeran || sRole === 'bos') && sPin && await verifyPinHash(pin, sPin)) {
-              matched = true;
-              namaStaf = String(s.nama || '').trim() || cleanPeran.toUpperCase();
-              dapurStaf = String(s.dapur || '').trim();
-              break;
+          if (/^\d{4}$/.test(pin)) {
+            const stafs = await d1All(env, 'stafs', 'SELECT * FROM stafs WHERE kedai = ?', [kodeFinal]);
+            for (const s of stafs) {
+              const sRole = String(s.peran || '').trim().toLowerCase();
+              const sPin = String(s.pin || '').trim();
+              if ((sRole === cleanPeran || sRole === 'bos') && sPin && await verifyPinHash(pin, sPin)) {
+                matched = true;
+                namaStaf = String(s.nama || '').trim() || cleanPeran.toUpperCase();
+                dapurStaf = String(s.dapur || '').trim();
+                break;
+              }
             }
           }
           if (!matched && pinBos && await verifyPinHash(pin, pinBos)) {
@@ -2719,17 +2747,23 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
 
         if (!matched) {
-          const failRes = await recordLoginFailure(env, rlKey, rlCheck.rec, PIN_LOGIN_MAX_ATTEMPTS, now);
-          if (failRes.lockedNow) {
+          const [failIp, failShop] = await Promise.all([
+            recordLoginFailure(env, rlKey, rlCheck.rec, PIN_LOGIN_MAX_ATTEMPTS, now),
+            recordLoginFailure(env, rlKeyShop, rlShopCheck.rec, PIN_LOGIN_MAX_ATTEMPTS, now),
+          ]);
+          if (failIp.lockedNow || failShop.lockedNow) {
+            const retryAfterSec = Math.max(failIp.retryAfterSec || 0, failShop.retryAfterSec || 0, 1);
+            const lockLevel = Math.max(failIp.lockLevel || 0, failShop.lockLevel || 0, 1);
             return json({
-              ok: false, throttled: true, retryAfterSec: failRes.retryAfterSec, lockLevel: failRes.lockLevel,
-              error: 'Terlalu banyak percobaan PIN salah. Coba lagi dalam ' + failRes.retryAfterSec + ' detik.'
-            }, 429, { 'Retry-After': String(failRes.retryAfterSec) });
+              ok: false, throttled: true, retryAfterSec, lockLevel,
+              error: pinLockMsg[lang] || pinLockMsg.ms
+            }, 429, { 'Retry-After': String(retryAfterSec) });
           }
           return json({ ok: false, error: 'PIN salah!' }, 401);
         }
 
-        await env.ADMIN_KV.delete(rlKey);
+        const mustUpgradePin = cleanPeran === 'bos' && /^\d{4}$/.test(pin);
+        await Promise.all([env.ADMIN_KV.delete(rlKey), env.ADMIN_KV.delete(rlKeyShop)]);
         if (['pelayan', 'kasir', 'dapur'].includes(cleanPeran)) {
           const tierQuota = getQuotaForTier(lis.tier, kodeFinal);
           const hasExplicitTier = Boolean(lis && lis.tier && String(lis.tier).trim());
@@ -2784,6 +2818,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           peran: cleanPeran,
           nama: namaStaf,
           dapur: dapurStaf,
+          ...(mustUpgradePin ? { mustUpgradePin: true } : {}),
           ...(isExpiredBosPin ? { billingOnly: true, expired: true } : {}),
           settings: coreSettings,
           lisensi: sanitizeLicense(lis),
@@ -2891,8 +2926,14 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           });
         }
 
-        if (!/^\d{4}$/.test(pinBos)) {
-          return json({ ok: false, error: 'PIN BOS wajib 4 angka!' }, 400);
+        if (!/^\d{6}$/.test(pinBos)) {
+          const langDaftar = resolveRequestLang(request, body, reqLang);
+          const msgPinDaftar = {
+            id: 'PIN Bos harus 6 angka. Contoh: 123456.',
+            ms: 'PIN Bos mesti 6 digit. Contoh: 123456.',
+            en: 'Bos PIN must be 6 digits. Example: 123456.',
+          };
+          return json({ ok: false, error: msgPinDaftar[langDaftar] || msgPinDaftar.ms }, 400);
         }
         const rawNegara = String(body?.negara || body?.kode_negara || '').trim();
         if (!rawNegara) {
@@ -3207,7 +3248,15 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         let body = {}; try { body = await request.json(); } catch (_) {}
         const kode = String(body?.kode || body?.kode_warung || '').trim().toUpperCase();
         const pinBaru = String(body?.pinBaru || '').trim();
-        if (!kode || !/^\d{4}$/.test(pinBaru)) return json({ ok: false, error: 'Kode warung dan PIN 4 angka wajib valid.' }, 400);
+        const langPinUpd = resolveRequestLang(request, body, reqLang);
+        if (!kode || !/^\d{6}$/.test(pinBaru)) {
+          const msgPinBosUpd = {
+            id: 'PIN Bos harus 6 angka. Contoh: 123456.',
+            ms: 'PIN Bos mesti 6 digit. Contoh: 123456.',
+            en: 'Bos PIN must be 6 digits. Example: 123456.',
+          };
+          return json({ ok: false, error: msgPinBosUpd[langPinUpd] || msgPinBosUpd.ms }, 400);
+        }
         const lis = await findLicenseByKode(env, kode);
         if (!lis) return json({ ok: false, error: 'Lisensi tidak ketemu: ' + kode }, 404);
         const lisId = lis.id || lis.$id;
@@ -3231,9 +3280,67 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const now = new Date().toISOString();
         const pinBaruHash = await hashPin(pinBaru);
         await d1Run(env, 'UPDATE licenses SET pin_bos = ?, updated_at = ? WHERE id = ?', [pinBaruHash, now, lisId]);
+        if (env.ADMIN_KV) {
+          try { await env.ADMIN_KV.delete('pin_rl_shop:' + kode + ':bos'); } catch (_) {}
+        }
         invalidateShopLicenseCache(env, kode);
         const token = await createShopSession(env, { kode_warung: kode, peran: 'bos', nama: 'BOS' });
         return json({ ok: true, kode, token });
+      }
+
+      // LAPOR MASALAH BOS-ONLY (OPSI B: RIWAYAT TEKS DI D1, TANPA R2 / TANPA FOTO)
+      if (path === '/api/lapor/create' && method === 'POST') {
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const langLapor = resolveRequestLang(request, body, reqLang);
+        const jenis = String(body?.jenis || '').trim().slice(0, 60);
+        const isi = String(body?.isi || '').trim().slice(0, 2000);
+        const errorTerakhir = String(body?.error_terakhir || '').trim().slice(0, 500);
+        if (!jenis || !isi) {
+          const msgWajib = {
+            id: 'Pilih jenis masalah dan isi deskripsi dulu.',
+            ms: 'Pilih jenis masalah dan isi penerangan dahulu.',
+            en: 'Select a problem type and fill in the description first.',
+          };
+          return json({ ok: false, error: msgWajib[langLapor] || msgWajib.ms }, 400);
+        }
+        await env.DB.prepare(
+          'CREATE TABLE IF NOT EXISTS lapor_masalah (id TEXT PRIMARY KEY, kedai TEXT NOT NULL, jenis TEXT NOT NULL, isi TEXT NOT NULL, error_terakhir TEXT DEFAULT \'\', bahasa TEXT DEFAULT \'ms\', status TEXT DEFAULT \'tercatat\', created_at TEXT NOT NULL)'
+        ).run();
+        const randHex = bytesToHex(crypto.getRandomValues(new Uint8Array(3))).toUpperCase();
+        const dateTag = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+        const rid = 'LP-' + dateTag + '-' + randHex;
+        const nowIso = new Date().toISOString();
+        await d1Run(
+          env,
+          'INSERT INTO lapor_masalah (id, kedai, jenis, isi, error_terakhir, bahasa, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          [rid, auth.kode, jenis, isi, errorTerakhir, langLapor, 'tercatat', nowIso]
+        );
+        return json({
+          ok: true,
+          id: rid,
+          report: { id: rid, kedai: auth.kode, jenis, isi, error_terakhir: errorTerakhir, bahasa: langLapor, status: 'tercatat', created_at: nowIso }
+        });
+      }
+      if (path === '/api/lapor/list' && method === 'POST') {
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        await env.DB.prepare(
+          'CREATE TABLE IF NOT EXISTS lapor_masalah (id TEXT PRIMARY KEY, kedai TEXT NOT NULL, jenis TEXT NOT NULL, isi TEXT NOT NULL, error_terakhir TEXT DEFAULT \'\', bahasa TEXT DEFAULT \'ms\', status TEXT DEFAULT \'tercatat\', created_at TEXT NOT NULL)'
+        ).run();
+        const rows = await d1All(
+          env,
+          'lapor_masalah',
+          'SELECT id, kedai, jenis, isi, error_terakhir, bahasa, status, created_at FROM lapor_masalah WHERE kedai = ? ORDER BY created_at DESC LIMIT 30',
+          [auth.kode]
+        );
+        return json({ ok: true, rows: rows || [] });
       }
 
       // STAF PROXY (/api/staf/*)
@@ -3261,7 +3368,15 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!komisiCheck.ok) return json({ ok: false, error: komisiCheck.error }, 400);
         const komisiPersen = komisiCheck.value;
         if (!nama || !peran) return json({ ok: false, error: 'Nama dan peran staf wajib diisi.' }, 400);
-        if (!/^\d{4}$/.test(pin)) return json({ ok: false, error: 'PIN staf wajib 4 angka!' }, 400);
+        if (!/^\d{4}$/.test(pin)) {
+          const langStaf = resolveRequestLang(request, body, reqLang);
+          const msgPinStaf = {
+            id: 'PIN Kasir harus 4 angka. Contoh: 1234.',
+            ms: 'PIN Juruwang mesti 4 digit. Contoh: 1234.',
+            en: 'Cashier PIN must be 4 digits. Example: 1234.',
+          };
+          return json({ ok: false, error: msgPinStaf[langStaf] || msgPinStaf.ms }, 400);
+        }
         if (peran.toLowerCase() === 'dapur' && !dapur) return json({ ok: false, error: 'Dapur staf wajib dipilih.' }, 400);
 
         const [lis, existing, tz] = await Promise.all([
@@ -3332,7 +3447,15 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         if (raw.pin !== undefined && String(raw.pin).trim()) {
           const p = String(raw.pin).trim();
-          if (!/^\d{4}$/.test(p)) return json({ ok: false, error: 'PIN wajib 4 angka!' }, 400);
+          if (!/^\d{4}$/.test(p)) {
+            const langStafUpd = resolveRequestLang(request, body, reqLang);
+            const msgPinStafUpd = {
+              id: 'PIN Kasir harus 4 angka. Contoh: 1234.',
+              ms: 'PIN Juruwang mesti 4 digit. Contoh: 1234.',
+              en: 'Cashier PIN must be 4 digits. Example: 1234.',
+            };
+            return json({ ok: false, error: msgPinStafUpd[langStafUpd] || msgPinStafUpd.ms }, 400);
+          }
           patch.pin = await hashPin(p);
         }
         if (!Object.keys(patch).length) return json({ ok: false, error: 'Tidak ada data yang diubah.' }, 400);
@@ -13550,7 +13673,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           await task;
         }
       }
-      const userErrMsg = translateErrorMessage(safeErrMsg, path);
+      const userErrMsg = translateErrorMessage(safeErrMsg, path, 'GENERIC_ERROR', reqLang);
       return json({ ok: false, error: safeErrMsg.includes('[SECRET_REDACTED]') ? (userErrMsg + ' [SECRET_REDACTED]') : userErrMsg }, status);
     }
 }

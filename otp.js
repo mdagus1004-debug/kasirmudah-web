@@ -52,9 +52,18 @@
       var otpSession = await buatSesiOTP(otp);
       var email = otpSession.email;
 
-      if(isDaftar && !/^\d{4}$/.test(pinBos || '')){
+      if(isDaftar && !/^\d{6}$/.test(pinBos || '')){
         var cekLama = await window.cekLisensiByEmail(email);
-        if(!cekLama || !cekLama.kode_warung) throw new Error('PIN BOS wajib 4 angka!');
+        if(!cekLama || !cekLama.kode_warung){
+          var _langOtpPin = 'ms';
+          try{ _langOtpPin = String((typeof localStorage !== 'undefined' && localStorage.getItem('bahasa_hp')) || 'ms').trim().toLowerCase(); }catch(_){}
+          var _msgOtpPin = _langOtpPin.indexOf('id') === 0
+            ? 'PIN Bos harus 6 angka. Contoh: 123456.'
+            : (_langOtpPin.indexOf('en') === 0
+              ? 'Bos PIN must be 6 digits. Example: 123456.'
+              : 'PIN Bos mesti 6 digit. Contoh: 123456.');
+          throw new Error(_msgOtpPin);
+        }
       }
 
       var kodeBaru = isDaftar ? buatKodeWarung() : '';

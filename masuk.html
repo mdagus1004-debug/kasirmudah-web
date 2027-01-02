@@ -45,7 +45,7 @@
     <option value="ID">Indonesia (ID)</option>
   </select>
   <div id="boxPinBos">
-    <input id="pinBosDaftar" placeholder="Buat PIN Pemilik 4 angka" data-i18n-ph="msk_pin_bos_ph" maxlength="4" inputmode="numeric" type="password">
+    <input id="pinBosDaftar" placeholder="Buat PIN Pemilik 6 angka" data-i18n-ph="msk_pin_bos_ph" maxlength="6" inputmode="numeric" type="password">
   </div>
   <button class="btn-ghost" onclick="kirimOTP('daftar')" id="t-kirimDaftar" data-i18n="kirim_otp">Kirim OTP ke Email</button>
   <hr class="auth-divider" style="margin:6px 0">
@@ -60,7 +60,7 @@
   </div>
   <div id="masukPinBox" class="form-stack" style="margin-top:6px">
     <input id="kodeWarungMasuk" placeholder="Kode Toko (contoh: KM-XXXX-XXXX)" data-i18n-ph="msk_kode_toko_ph" onblur="cekVisibilitasPelayanMasuk(this.value)">
-    <input id="pinMasuk" placeholder="PIN 4 angka" data-i18n-ph="pin_4_angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')masukPakaiPin()">
+    <input id="pinMasuk" placeholder="PIN 6 angka" maxlength="6" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')masukPakaiPin()">
     <button class="btn-primary" onclick="masukPakaiPin()" id="t-masukPinBtn" data-i18n="msk_masuk_pin_btn">Masuk dengan PIN</button>
   </div>
   <div id="masukOtpBox" class="form-stack" style="display:none;margin-top:6px">
@@ -96,9 +96,9 @@
 <script src="update.js?v=1"></script>
 <script>
 var TEKS_MASUK = {
-ms: { pageTitle:'Log Masuk - KasirMudah', eyebrow:'Kasir Restoran', sub:'Percubaan 14 hari percuma.', pilihPeran:'Pilih Peranan:', daftar:'Daftar Baharu', masuk:'Masuk Lagi', emailDaftar:'Emel Gmail', namaWarung:'Nama Restoran / Kedai', negaraLabel:'Negara:', negaraPh:'-- Pilih Negara --', negaraWajib:'Pilih negara dahulu (Malaysia atau Indonesia)!', negaraKonfJudul:'Sahkan Negara Kedai', negaraKonfBack:'Kembali', negaraKonfYa:'Ya, ', negaraKonfBody:{ ID:'Kedai ini akan didaftarkan sebagai Indonesia: mata wang Rupiah, cukai Pajak Restoran, pembayaran QRIS. Negara tidak boleh ditukar selepas kedai dibuat.', MY:'Kedai ini akan didaftarkan sebagai Malaysia: mata wang Ringgit, cukai SST, pembayaran DuitNow. Negara tidak boleh ditukar selepas kedai dibuat.' }, emailMasuk:'Emel yang pernah didaftar', kirim:'Hantar OTP ke Emel', otp:'Kod OTP 6 angka', verifikasi:'Sahkan & Masuk', perpanjang:'Percubaan tamat? Perpanjang', isiEmail:'Isi emel dahulu', otpDikirim:'OTP dihantar ke ', pin:'Cipta PIN Pemilik 4 angka', pinWajib:'Buat PIN Pemilik 4 angka dahulu!', tabKodePin:'Kod + PIN', tabEmailOtp:'Emel + OTP', kodeTokoPh:'Kod Kedai (contoh: KM-XXXX-XXXX)', pinMasukPh:'PIN 4 angka', masukPinBtn:'Log Masuk dengan PIN', pilihKedai:'Pilih kedai / cawangan:', otpHelp:'Belum terima OTP? Semak folder Spam atau klik Hantar OTP lagi selepas 30 saat.', kosongKedaiOtp:'Tiada kedai yang dipautkan dengan emel ini.', errJaringanAman:'Perkhidmatan sedang mengalami gangguan, sila cuba lagi sebentar.', pelayanDisembunyikan:'Menu Pelayan sedang disembunyikan oleh Pemilik.' },
-id: { pageTitle:'Masuk - KasirMudah', eyebrow:'Kasir Restoran', sub:'Trial 14 hari gratis.', pilihPeran:'Pilih Peran:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Email Gmail', namaWarung:'Nama Restoran / Warung', negaraLabel:'Negara:', negaraPh:'-- Pilih Negara --', negaraWajib:'Pilih negara dulu (Malaysia atau Indonesia)!', negaraKonfJudul:'Konfirmasi Negara Warung', negaraKonfBack:'Kembali', negaraKonfYa:'Ya, ', negaraKonfBody:{ ID:'Warung ini akan terdaftar sebagai Indonesia: mata uang Rupiah, pajak Pajak Restoran, pembayaran QRIS. Negara tidak dapat diubah setelah warung dibuat.', MY:'Warung ini akan terdaftar sebagai Malaysia: mata uang Ringgit, pajak SST, pembayaran DuitNow. Negara tidak dapat diubah setelah warung dibuat.' }, emailMasuk:'Email yang dulu daftar', kirim:'Kirim OTP ke Email', otp:'Kode OTP 6 angka', verifikasi:'Verifikasi & Masuk', perpanjang:'Trial habis? Perpanjang', isiEmail:'Isi email dulu', otpDikirim:'OTP dikirim ke ', pin:'Buat PIN Pemilik 4 angka', pinWajib:'Buat PIN Pemilik 4 angka dulu!', tabKodePin:'Kode + PIN', tabEmailOtp:'Email + OTP', kodeTokoPh:'Kode Toko (contoh: KM-XXXX-XXXX)', pinMasukPh:'PIN 4 angka', masukPinBtn:'Masuk dengan PIN', pilihKedai:'Pilih kedai / cabang:', otpHelp:'OTP tidak sampai? Cek folder Spam/Promosi atau klik Kirim OTP lagi.', kosongKedaiOtp:'Tidak ada kedai yang terhubung dengan email ini.', errJaringanAman:'Layanan sedang gangguan, coba lagi sebentar.', pelayanDisembunyikan:'Menu Pelayan sedang disembunyikan oleh Pemilik.' },
-en: { pageTitle:'Login - KasirMudah', eyebrow:'Restaurant Cashier', sub:'14 days free trial.', pilihPeran:'Select Role:', daftar:'Sign Up', masuk:'Login', emailDaftar:'Gmail Email', namaWarung:'Restaurant / Shop Name', negaraLabel:'Country:', negaraPh:'-- Select Country --', negaraWajib:'Select a country first (Malaysia or Indonesia)!', negaraKonfJudul:'Confirm Shop Country', negaraKonfBack:'Back', negaraKonfYa:'Yes, ', negaraKonfBody:{ ID:'This shop will be registered as Indonesia: currency Rupiah, tax Pajak Restoran, payment QRIS. Country cannot be changed after the shop is created.', MY:'This shop will be registered as Malaysia: currency Ringgit, tax SST, payment DuitNow. Country cannot be changed after the shop is created.' }, emailMasuk:'Registered email', kirim:'Send OTP to Email', otp:'6-digit OTP Code', verifikasi:'Verify & Login', perpanjang:'Trial expired? Renew', isiEmail:'Fill email first', otpDikirim:'OTP sent to ', pin:'Create 4-digit Owner PIN', pinWajib:'Create Owner PIN 4 digits first!', tabKodePin:'Code + PIN', tabEmailOtp:'Email + OTP', kodeTokoPh:'Shop Code (example: KM-XXXX-XXXX)', pinMasukPh:'4-digit PIN', masukPinBtn:'Sign In with PIN', pilihKedai:'Select shop / branch:', otpHelp:'OTP not received? Check Spam folder or click Send OTP again.', kosongKedaiOtp:'No shops are linked to this email.', errJaringanAman:'Service is temporarily unavailable, please try again shortly.', pelayanDisembunyikan:'The Waiter menu is currently hidden by the Owner.' }
+ms: { pageTitle:'Log Masuk - KasirMudah', eyebrow:'Kasir Restoran', sub:'Percubaan 14 hari percuma.', pilihPeran:'Pilih Peranan:', daftar:'Daftar Baharu', masuk:'Masuk Lagi', emailDaftar:'Emel Gmail', namaWarung:'Nama Restoran / Kedai', negaraLabel:'Negara:', negaraPh:'-- Pilih Negara --', negaraWajib:'Pilih negara dahulu (Malaysia atau Indonesia)!', negaraKonfJudul:'Sahkan Negara Kedai', negaraKonfBack:'Kembali', negaraKonfYa:'Ya, ', negaraKonfBody:{ ID:'Kedai ini akan didaftarkan sebagai Indonesia: mata wang Rupiah, cukai Pajak Restoran, pembayaran QRIS. Negara tidak boleh ditukar selepas kedai dibuat.', MY:'Kedai ini akan didaftarkan sebagai Malaysia: mata wang Ringgit, cukai SST, pembayaran DuitNow. Negara tidak boleh ditukar selepas kedai dibuat.' }, emailMasuk:'Emel yang pernah didaftar', kirim:'Hantar OTP ke Emel', otp:'Kod OTP 6 angka', verifikasi:'Sahkan & Masuk', perpanjang:'Percubaan tamat? Perpanjang', isiEmail:'Isi emel dahulu', otpDikirim:'OTP dihantar ke ', pin:'Cipta PIN Pemilik 6 digit', pinWajib:'PIN Bos mesti 6 digit. Contoh: 123456.', pinBosErr:'PIN Bos mesti 6 digit. Contoh: 123456.', pinKasirErr:'PIN Juruwang mesti 4 digit. Contoh: 1234.', tabKodePin:'Kod + PIN', tabEmailOtp:'Emel + OTP', kodeTokoPh:'Kod Kedai (contoh: KM-XXXX-XXXX)', pinMasukPh:'PIN 4 digit', pinMasukBosPh:'PIN Bos 6 digit', masukPinBtn:'Log Masuk dengan PIN', pilihKedai:'Pilih kedai / cawangan:', otpHelp:'Belum terima OTP? Semak folder Spam atau klik Hantar OTP lagi selepas 30 saat.', kosongKedaiOtp:'Tiada kedai yang dipautkan dengan emel ini.', errJaringanAman:'Perkhidmatan sedang gangguan sebentar. Cuba lagi sebentar. Pesanan kamu disimpan. Kalau perlu bantuan, lapor di dashboard Bos.', pelayanDisembunyikan:'Menu Pelayan sedang disembunyikan oleh Pemilik.' },
+id: { pageTitle:'Masuk - KasirMudah', eyebrow:'Kasir Restoran', sub:'Trial 14 hari gratis.', pilihPeran:'Pilih Peran:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Email Gmail', namaWarung:'Nama Restoran / Warung', negaraLabel:'Negara:', negaraPh:'-- Pilih Negara --', negaraWajib:'Pilih negara dulu (Malaysia atau Indonesia)!', negaraKonfJudul:'Konfirmasi Negara Warung', negaraKonfBack:'Kembali', negaraKonfYa:'Ya, ', negaraKonfBody:{ ID:'Warung ini akan terdaftar sebagai Indonesia: mata uang Rupiah, pajak Pajak Restoran, pembayaran QRIS. Negara tidak dapat diubah setelah warung dibuat.', MY:'Warung ini akan terdaftar sebagai Malaysia: mata uang Ringgit, pajak SST, pembayaran DuitNow. Negara tidak dapat diubah setelah warung dibuat.' }, emailMasuk:'Email yang dulu daftar', kirim:'Kirim OTP ke Email', otp:'Kode OTP 6 angka', verifikasi:'Verifikasi & Masuk', perpanjang:'Trial habis? Perpanjang', isiEmail:'Isi email dulu', otpDikirim:'OTP dikirim ke ', pin:'Buat PIN Pemilik 6 angka', pinWajib:'PIN Bos harus 6 angka. Contoh: 123456.', pinBosErr:'PIN Bos harus 6 angka. Contoh: 123456.', pinKasirErr:'PIN Kasir harus 4 angka. Contoh: 1234.', tabKodePin:'Kode + PIN', tabEmailOtp:'Email + OTP', kodeTokoPh:'Kode Toko (contoh: KM-XXXX-XXXX)', pinMasukPh:'PIN 4 angka', pinMasukBosPh:'PIN Bos 6 angka', masukPinBtn:'Masuk dengan PIN', pilihKedai:'Pilih kedai / cabang:', otpHelp:'OTP tidak sampai? Cek folder Spam/Promosi atau klik Kirim OTP lagi.', kosongKedaiOtp:'Tidak ada kedai yang terhubung dengan email ini.', errJaringanAman:'Layanan sedang gangguan sebentar. Coba lagi sebentar. Order kamu disimpan. Kalau perlu bantuan, lapor di dashboard Bos.', pelayanDisembunyikan:'Menu Pelayan sedang disembunyikan oleh Pemilik.' },
+en: { pageTitle:'Login - KasirMudah', eyebrow:'Restaurant Cashier', sub:'14 days free trial.', pilihPeran:'Select Role:', daftar:'Sign Up', masuk:'Login', emailDaftar:'Gmail Email', namaWarung:'Restaurant / Shop Name', negaraLabel:'Country:', negaraPh:'-- Select Country --', negaraWajib:'Select a country first (Malaysia or Indonesia)!', negaraKonfJudul:'Confirm Shop Country', negaraKonfBack:'Back', negaraKonfYa:'Yes, ', negaraKonfBody:{ ID:'This shop will be registered as Indonesia: currency Rupiah, tax Pajak Restoran, payment QRIS. Country cannot be changed after the shop is created.', MY:'This shop will be registered as Malaysia: currency Ringgit, tax SST, payment DuitNow. Country cannot be changed after the shop is created.' }, emailMasuk:'Registered email', kirim:'Send OTP to Email', otp:'6-digit OTP Code', verifikasi:'Verify & Login', perpanjang:'Trial expired? Renew', isiEmail:'Fill email first', otpDikirim:'OTP sent to ', pin:'Create 6-digit Owner PIN', pinWajib:'Bos PIN must be 6 digits. Example: 123456.', pinBosErr:'Bos PIN must be 6 digits. Example: 123456.', pinKasirErr:'Cashier PIN must be 4 digits. Example: 1234.', tabKodePin:'Code + PIN', tabEmailOtp:'Email + OTP', kodeTokoPh:'Shop Code (example: KM-XXXX-XXXX)', pinMasukPh:'4-digit PIN', pinMasukBosPh:'6-digit Bos PIN', masukPinBtn:'Sign In with PIN', pilihKedai:'Select shop / branch:', otpHelp:'OTP not received? Check Spam folder or click Send OTP again.', kosongKedaiOtp:'No shops are linked to this email.', errJaringanAman:'Service is temporarily unavailable. Please try again in a moment. Your order is saved. If you need help, report in Bos dashboard.', pelayanDisembunyikan:'The Waiter menu is currently hidden by the Owner.' }
 };
 var _tampilPelayanMasuk = true;
 function terapkanTampilPelayanMasuk(tampil){
@@ -291,7 +291,7 @@ function tukarBahasaMasuk(b, isManual){
   var tLp = document.getElementById('tabLoginPin'); if(tLp) tLp.textContent = t.tabKodePin;
   var tLo = document.getElementById('tabLoginOtp'); if(tLo) tLo.textContent = t.tabEmailOtp;
   var kWm = document.getElementById('kodeWarungMasuk'); if(kWm) kWm.placeholder = t.kodeTokoPh;
-  var pMp = document.getElementById('pinMasuk'); if(pMp) pMp.placeholder = t.pinMasukPh;
+  var pMp = document.getElementById('pinMasuk'); if(pMp) pMp.placeholder = (peranDipilih === 'bos' ? t.pinMasukBosPh : t.pinMasukPh);
   var mPb = document.getElementById('t-masukPinBtn'); if(mPb) mPb.textContent = t.masukPinBtn;
   var pKb = document.getElementById('t-pilihKedai'); if(pKb) pKb.textContent = t.pilihKedai;
   var kNj = document.getElementById('konfNegDaftarJudul'); if(kNj) kNj.textContent = t.negaraKonfJudul;
@@ -369,7 +369,10 @@ async function masukPakaiPin(){
   var kodeEl = document.getElementById('kodeWarungMasuk');
   var pinEl = document.getElementById('pinMasuk');
   if(!kode){ setPesan('Isi Kode Toko dulu (contoh: KM-XXXX-XXXX)', true); if(kodeEl && kodeEl.focus) kodeEl.focus(); return; }
-  if(!/^\d{4}$/.test(pin)){ setPesan('PIN wajib 4 angka!', true); if(pinEl && pinEl.focus) pinEl.focus(); return; }
+  var bCurPin = localStorage.getItem('bahasa_hp') || 'ms';
+  var tCurPin = TEKS_MASUK[bCurPin] || TEKS_MASUK.ms;
+  var pinOk = /^\d{4}$/.test(pin) || /^\d{6}$/.test(pin);
+  if(!pinOk){ setPesan(peranDipilih === 'bos' ? tCurPin.pinBosErr : tCurPin.pinKasirErr, true); if(pinEl && pinEl.focus) pinEl.focus(); return; }
   if(peranDipilih === 'pelayan'){
     var pelShow = await cekVisibilitasPelayanMasuk(kode);
     if(!pelShow){
@@ -404,13 +407,20 @@ async function masukPakaiPin(){
     localStorage.setItem('peran_dipilih', peranDipilih);
     localStorage.setItem('km_sesi_' + peranDipilih + '_' + kodeFinal, '1');
     if(peranDipilih === 'bos') localStorage.setItem('bos_pin_ok_' + kodeFinal, '1');
+    if(peranDipilih === 'bos' && data.mustUpgradePin){
+      try{ sessionStorage.setItem('km_must_upgrade_pin_' + kodeFinal, '1'); }catch(_){}
+    } else if(peranDipilih === 'bos'){
+      try{ sessionStorage.removeItem('km_must_upgrade_pin_' + kodeFinal); }catch(_){}
+    }
     if(data.nama && peranDipilih === 'kasir') localStorage.setItem('staf_kasir_' + kodeFinal, data.nama);
     if(data.nama && peranDipilih === 'pelayan') localStorage.setItem('staf_pelayan_' + kodeFinal, data.nama);
     if(peranDipilih === 'dapur' && data.dapur) localStorage.setItem('km_dapur_filter_' + kodeFinal, data.dapur);
 
-    var tujuan = (peranDipilih === 'bos' && data.billingOnly)
-      ? 'perpanjang.html'
-      : ({ bos:'bos.html', kasir:'kasir.html', pelayan:'pelayan.html', dapur:'dapur.html' }[peranDipilih] || 'bos.html');
+    var tujuan = (peranDipilih === 'bos' && data.mustUpgradePin)
+      ? 'bos.html'
+      : ((peranDipilih === 'bos' && data.billingOnly)
+        ? 'perpanjang.html'
+        : ({ bos:'bos.html', kasir:'kasir.html', pelayan:'pelayan.html', dapur:'dapur.html' }[peranDipilih] || 'bos.html'));
     window.location.href = tujuan;
   }catch(e){
     if(e && e.status === 403 && e.data && e.data.lisensi && e.data.lisensi.kode_warung){
@@ -446,7 +456,7 @@ async function kirimOTP(tipe, sudahKonfirmasiNegara){
     if(!negAwal){ setPesan(t.negaraWajib, true); return; }
     var pinBosEl = document.getElementById('pinBosDaftar');
     var pinAwal = pinBosEl ? pinBosEl.value.trim() : '';
-    if(!/^\d{4}$/.test(pinAwal)){ setPesan(t.pinWajib, true); if(pinBosEl && pinBosEl.focus) pinBosEl.focus(); return; }
+    if(!/^\d{6}$/.test(pinAwal)){ setPesan(t.pinWajib, true); if(pinBosEl && pinBosEl.focus) pinBosEl.focus(); return; }
     if(!sudahKonfirmasiNegara && _negaraDaftarTerkonfirmasi !== negAwal){
       bukaKonfirmasiNegaraDaftar(negAwal);
       return;
@@ -525,7 +535,7 @@ async function verifikasi(){
   var b = localStorage.getItem('bahasa_hp') || 'ms';
   var t = TEKS_MASUK[b] || TEKS_MASUK.ms;
   if(mode==='daftar' && !negara){ setPesan(t.negaraWajib, true); return; }
-  if(mode==='daftar' && !/^\d{4}$/.test(pinBos)){ setPesan(t.pinWajib, true); return; }
+  if(mode==='daftar' && !/^\d{6}$/.test(pinBos)){ setPesan(t.pinWajib, true); return; }
   if(!otp){ setPesan('Isi kode OTP 6 angka dulu!', true); return; }
 
   _busy = true;

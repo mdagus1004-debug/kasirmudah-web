@@ -30,6 +30,7 @@
     <h1 data-i18n="bos">Pemilik</h1>
     <span class="pos-role-chip">Backoffice</span>
     <a href="perpanjang.html" id="bosHeaderMasaAktif" class="bos-masa-aktif-link no-print" hidden></a>
+    <button type="button" id="btnLaporMasalahBos" class="btn-ghost btn-sm no-print" onclick="bukaModalLaporMasalahBos()" hidden>🛠️ <span id="txtBtnLaporMasalahBos">Lapor Masalah</span></button>
   </div>
   <div class="pos-header-right">
     <details class="pos-status-menu no-print" id="posStatusMenu">
@@ -57,7 +58,7 @@
 
   <div id="pinGate" class="card pin-gate-card">
     <h2 id="txtMasukBos" data-i18n="masuk_bos">Masuk Pemilik</h2>
-    <input id="inputPin" placeholder="PIN 4 angka" data-i18n-ph="pin_4_angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPin()">
+    <input id="inputPin" placeholder="PIN 6 angka" maxlength="6" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPin()">
     <button class="btn-primary" onclick="cekPin()" style="width:100%;margin-top:10px" id="btnBukaBos" data-i18n="masuk_bos">Buka Pemilik</button>
     <p class="muted text-danger" id="pinError"></p>
     <p class="muted" id="pinKunciInfo"></p>
@@ -66,7 +67,7 @@
       <input id="emailLupaPin" type="email" placeholder="Email yang dulu daftar" data-i18n-ph="email_dulu">
       <button class="btn-ghost" onclick="kirimOtpLupaPin()" style="width:100%;margin-top:8px" id="btnKirimOtpLupa" data-i18n="kirim_otp">Kirim OTP ke Email</button>
       <input id="otpLupaPin" placeholder="Kode OTP 6 angka" data-i18n-ph="kode_otp" style="margin-top:8px">
-      <input id="pinBaruLupa" placeholder="PIN Baru 4 angka" data-i18n-ph="pin_baru" maxlength="4" inputmode="numeric" type="password" style="margin-top:8px">
+      <input id="pinBaruLupa" placeholder="PIN Baru 6 angka" maxlength="6" inputmode="numeric" type="password" style="margin-top:8px">
       <button class="btn-primary" onclick="resetPinLupa()" style="width:100%;margin-top:10px" id="btnResetPin" data-i18n="reset_pin_simpan">Simpan PIN Baru</button>
       <p class="muted" id="lupaPinInfo"></p>
     </div>
@@ -1907,7 +1908,7 @@
 
               <div class="card" style="margin-bottom:0">
                 <h2 id="txtGantiPin" data-i18n="ganti_pin_bos">Ganti PIN Pemilik</h2>
-                <div class="row"><input id="pinBaru" data-i18n-ph="pin_baru" placeholder="PIN Baru 4 angka" maxlength="4" inputmode="numeric"><button class="btn-primary" onclick="gantiPin(this)" id="btnGantiPin" data-i18n="ganti_pin">Ganti PIN</button></div>
+                <div class="row"><input id="pinBaru" placeholder="PIN Baru 6 angka" maxlength="6" inputmode="numeric" type="password"><button class="btn-primary" onclick="gantiPin(this)" id="btnGantiPin" data-i18n="ganti_pin">Ganti PIN</button></div>
                 <p class="muted" id="pinInfo" style="margin:6px 0 0"></p>
                 <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
                   <h2 id="txtCek2" data-i18n="cek_otomatis" style="margin-bottom:4px">Cek Otomatis</h2>
@@ -3476,5 +3477,53 @@ window.kmMuatSetelahBahasa(['bos.js?v=14.6'], function(){
   terjemahBos();
 });
 </script>
+<div id="modalMigrasiPinBos" class="modal no-print" role="dialog" aria-modal="true" style="z-index:9999">
+  <div class="modal-box" style="max-width:420px;text-align:left">
+    <h3 id="migPinJudulBos" style="margin:0 0 8px">Keamanan PIN Bos</h3>
+    <p id="migPinDescBos" style="margin:0 0 12px;font-size:13.5px;line-height:1.5">Keamanan ditingkatkan. Silakan buat PIN baru 6 angka untuk Bos.</p>
+    <label for="migPinBaru1Bos" id="migPinLbl1Bos">PIN Baru (6 angka)</label>
+    <input id="migPinBaru1Bos" type="password" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="new-password">
+    <label for="migPinBaru2Bos" id="migPinLbl2Bos" style="margin-top:8px;display:block">Ulangi PIN Baru (6 angka)</label>
+    <input id="migPinBaru2Bos" type="password" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="new-password" onkeydown="if(event.key==='Enter')simpanMigrasiPinBos()">
+    <p id="migPinErrBos" class="text-danger" style="margin:8px 0 0;font-size:12.5px;min-height:18px"></p>
+    <div class="row" style="margin-top:12px;gap:8px">
+      <button type="button" class="btn-primary" id="btnSimpanMigPinBos" style="flex:1" onclick="simpanMigrasiPinBos()">Simpan PIN 6 Angka</button>
+      <button type="button" class="btn-ghost" id="btnLogoutMigPinBos" onclick="logoutBos()">Keluar</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalLaporMasalahBos" class="modal no-print" role="dialog" aria-modal="true" onclick="if(event.target===this)tutupModalLaporMasalahBos()">
+  <div class="modal-box" style="max-width:520px;text-align:left;max-height:90vh;overflow-y:auto">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+      <h3 id="laporJudulBos" style="margin:0">Lapor Masalah</h3>
+      <button type="button" class="btn-ghost btn-sm" id="btnTutupLaporBos" onclick="tutupModalLaporMasalahBos()">Tutup</button>
+    </div>
+    <label for="laporJenisBos" id="laporLblJenisBos">Jenis Masalah</label>
+    <select id="laporJenisBos" style="margin-bottom:8px"></select>
+    <label for="laporIsiBos" id="laporLblIsiBos">Jelaskan Masalah</label>
+    <textarea id="laporIsiBos" rows="3" maxlength="2000" style="width:100%;margin-bottom:8px" placeholder="..."></textarea>
+    <label for="laporFotoBos" id="laporLblFotoBos">Foto (Opsional — hanya pratinjau)</label>
+    <input id="laporFotoBos" type="file" accept="image/*" onchange="onPilihFotoLaporBos(this)" style="margin-bottom:6px">
+    <div id="laporFotoPreviewWrapBos" class="hidden" style="margin-bottom:8px">
+      <img id="laporFotoPreviewImgBos" alt="Preview" style="max-width:100%;max-height:180px;border-radius:8px;border:1px solid var(--line);display:block">
+      <small id="laporFotoMetaBos" class="muted"></small>
+    </div>
+    <p id="laporFotoReminderBos" class="muted" style="font-size:12px;line-height:1.45;margin:4px 0 10px">Foto tidak ikut terkirim otomatis. Selepas tekan Kirim, lampirkan foto ini secara manual di Email / Telegram.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <button type="button" class="btn-primary" id="btnKirimLaporEmailBos" style="flex:1" onclick="kirimLaporMasalahBos('email')">Email</button>
+      <button type="button" class="btn-ghost" id="btnKirimLaporTgBos" style="flex:1" onclick="kirimLaporMasalahBos('telegram')">Telegram</button>
+    </div>
+    <p id="laporStatusMsgBos" class="muted" style="margin:8px 0 0;font-size:12.5px;min-height:18px"></p>
+    <div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--line-soft)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+        <b id="laporRiwayatJudulBos" style="font-size:13.5px">Riwayat Laporan</b>
+        <button type="button" class="btn-ghost btn-sm" id="btnRefreshLaporBos" onclick="muatRiwayatLaporBos()">Refresh</button>
+      </div>
+      <div id="laporRiwayatListBos" class="muted" style="font-size:12.5px">-</div>
+    </div>
+  </div>
+</div>
+
 <script src="update.js?v=1"></script>
 </body></html>

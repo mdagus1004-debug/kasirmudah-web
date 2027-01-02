@@ -1,4 +1,5 @@
-// worker/error-messages.mjs - Kamus terjemahan error 2 bahasa: Inggris (user di aplikasi) & Indonesia (alarm Telegram admin)
+// worker/error-messages.mjs - Kamus terjemahan error: Inggris/Melayu/Indonesia (user di aplikasi) & Indonesia (alarm Telegram admin)
+import { getFriendlyErrorMessage } from './helpers.mjs';
 
 const GENERIC_ERROR_MESSAGE = 'Something went wrong. Please try again in a moment.';
 
@@ -145,18 +146,41 @@ function inferErrorCodeFromRaw(rawMessage, endpoint = '') {
   return 'GENERIC_ERROR';
 }
 
-function translateErrorMessage(codeOrRaw, endpoint = '', fallbackCode = 'GENERIC_ERROR') {
+function resolveLocalizedByCode(code, lang = '') {
+  const effectiveLang = String(lang || '').trim().toLowerCase() || 'en';
+  if (code === 'SERVICE_UNAVAILABLE') {
+    return getFriendlyErrorMessage('service_unavailable', effectiveLang);
+  }
+  if (code === 'SERVER_ERROR' || code === 'GENERIC_ERROR') {
+    return getFriendlyErrorMessage('server_error', effectiveLang);
+  }
+  if (code === 'NOT_FOUND') {
+    return getFriendlyErrorMessage('not_found', effectiveLang);
+  }
+  return ERROR_MESSAGES[code] || getFriendlyErrorMessage('server_error', effectiveLang);
+}
+
+function translateErrorMessage(codeOrRaw, endpoint = '', fallbackCode = 'GENERIC_ERROR', lang = '') {
+  const hasExplicitLang = Boolean(String(lang || '').trim());
   const direct = normalizeErrorCode(codeOrRaw);
-  if (direct) return ERROR_MESSAGES[direct];
+  if (direct) {
+    return hasExplicitLang ? resolveLocalizedByCode(direct, lang) : ERROR_MESSAGES[direct];
+  }
 
   const raw = String(codeOrRaw || '').trim();
-  if (!raw) return ERROR_MESSAGES[fallbackCode] || GENERIC_ERROR_MESSAGE;
+  if (!raw) {
+    return hasExplicitLang
+      ? resolveLocalizedByCode(fallbackCode, lang)
+      : (ERROR_MESSAGES[fallbackCode] || GENERIC_ERROR_MESSAGE);
+  }
 
   const inferred = inferErrorCodeFromRaw(raw, endpoint);
   if (inferred && inferred !== 'GENERIC_ERROR') {
-    return ERROR_MESSAGES[inferred];
+    return hasExplicitLang ? resolveLocalizedByCode(inferred, lang) : ERROR_MESSAGES[inferred];
   }
-  return ERROR_MESSAGES[fallbackCode] || GENERIC_ERROR_MESSAGE;
+  return hasExplicitLang
+    ? resolveLocalizedByCode(fallbackCode, lang)
+    : (ERROR_MESSAGES[fallbackCode] || GENERIC_ERROR_MESSAGE);
 }
 
 function formatWaktuWib(isoOrMs) {

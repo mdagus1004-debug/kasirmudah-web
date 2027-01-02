@@ -1409,6 +1409,356 @@ if(sampai) localStorage.removeItem(kunciPinKey());
 }catch(e){}
 return false;
 }
+function getLangTokoBos(){
+  var raw = '';
+  try{
+    if(typeof window.getBahasa === 'function') raw = window.getBahasa();
+    else if(typeof localStorage !== 'undefined') raw = localStorage.getItem('bahasa_hp') || '';
+  }catch(_){}
+  var s = String(raw || '').trim().toLowerCase();
+  if(s === 'id' || s.indexOf('id-') === 0 || s.indexOf('id_') === 0) return 'id';
+  if(s === 'en' || s.indexOf('en-') === 0 || s.indexOf('en_') === 0) return 'en';
+  if(s === 'ms' || s.indexOf('ms-') === 0 || s.indexOf('ms_') === 0) return 'ms';
+  return 'ms';
+}
+function getTeksK1Bos(key){
+  var lang = getLangTokoBos();
+  var t = {
+    pin_bos_6: {
+      id: 'PIN Bos harus 6 angka. Contoh: 123456.',
+      ms: 'PIN Bos mesti 6 digit. Contoh: 123456.',
+      en: 'Bos PIN must be 6 digits. Example: 123456.'
+    },
+    pin_lock_15: {
+      id: 'Salah PIN 5 kali. Warung ini dikunci 15 menit. Coba lagi nanti.',
+      ms: 'Salah PIN 5 kali. Kedai ini dikunci 15 minit. Cuba lagi nanti.',
+      en: 'Wrong PIN 5 times. This shop is locked for 15 minutes. Try again later.'
+    },
+    mig_title: { id: 'Keamanan PIN Bos', ms: 'Keselamatan PIN Bos', en: 'Bos PIN Security' },
+    mig_desc: {
+      id: 'Keamanan ditingkatkan. Silakan buat PIN baru 6 angka untuk Bos.',
+      ms: 'Keselamatan ditingkatkan. Sila buat PIN baru 6 digit untuk Bos.',
+      en: 'Security improved. Please create a new 6-digit PIN for Bos.'
+    },
+    mig_lbl1: { id: 'PIN Baru (6 angka)', ms: 'PIN Baru (6 digit)', en: 'New PIN (6 digits)' },
+    mig_lbl2: { id: 'Ulangi PIN Baru (6 angka)', ms: 'Ulang PIN Baru (6 digit)', en: 'Repeat New PIN (6 digits)' },
+    mig_btn: { id: 'Simpan PIN 6 Angka', ms: 'Simpan PIN 6 Digit', en: 'Save 6-Digit PIN' },
+    mig_mismatch: {
+      id: 'Kedua PIN baru harus sama.',
+      ms: 'Kedua-dua PIN baru mesti sama.',
+      en: 'Both new PINs must match.'
+    },
+    mig_logout: { id: 'Keluar', ms: 'Log Keluar', en: 'Log Out' },
+    mig_ok: {
+      id: 'PIN Bos 6 angka berhasil disimpan.',
+      ms: 'PIN Bos 6 digit berjaya disimpan.',
+      en: '6-digit Bos PIN saved successfully.'
+    },
+    lapor_btn: { id: 'Lapor Masalah', ms: 'Lapor Masalah', en: 'Report Problem' },
+    lapor_lbl_jenis: { id: 'Jenis Masalah', ms: 'Jenis Masalah', en: 'Problem Type' },
+    lapor_lbl_isi: { id: 'Jelaskan Masalah', ms: 'Terangkan Masalah', en: 'Describe the Problem' },
+    lapor_ph_isi: {
+      id: 'Ceritakan singkat apa yang terjadi...',
+      ms: 'Ceritakan ringkas apa yang berlaku...',
+      en: 'Briefly describe what happened...'
+    },
+    lapor_lbl_foto: {
+      id: 'Foto (Opsional — hanya pratinjau)',
+      ms: 'Foto (Pilihan — pratonton sahaja)',
+      en: 'Photo (Optional — preview only)'
+    },
+    lapor_foto_reminder: {
+      id: 'Foto tidak ikut terkirim otomatis. Selepas tekan Kirim, lampirkan foto ini secara manual di Email / Telegram.',
+      ms: 'Foto tidak dihantar automatik. Selepas tekan Hantar, lampirkan foto ini secara manual di Email / Telegram.',
+      en: 'Photo is not sent automatically. After pressing Send, attach this photo manually in Email / Telegram.'
+    },
+    lapor_riwayat: { id: 'Riwayat Laporan', ms: 'Sejarah Laporan', en: 'Report History' },
+    lapor_kosong: { id: 'Belum ada laporan.', ms: 'Belum ada laporan.', en: 'No reports yet.' },
+    lapor_tutup: { id: 'Tutup', ms: 'Tutup', en: 'Close' },
+    lapor_email_btn: { id: 'Kirim via Email', ms: 'Hantar via Emel', en: 'Send via Email' },
+    lapor_tg_btn: { id: 'Kirim via Telegram', ms: 'Hantar via Telegram', en: 'Send via Telegram' },
+    lapor_isi_wajib: {
+      id: 'Tulis penjelasan masalah dulu.',
+      ms: 'Tulis penerangan masalah dahulu.',
+      en: 'Please describe the problem first.'
+    },
+    lapor_saving: { id: 'Menyimpan laporan...', ms: 'Menyimpan laporan...', en: 'Saving report...' },
+    lapor_email_ok: {
+      id: 'Laporan tersimpan ({id}). Membuka aplikasi Email...',
+      ms: 'Laporan disimpan ({id}). Membuka aplikasi Emel...',
+      en: 'Report saved ({id}). Opening Email app...'
+    },
+    lapor_tg_ok: {
+      id: 'Laporan tersimpan ({id}) & teks disalin! Tempel di Telegram.',
+      ms: 'Laporan disimpan ({id}) & teks disalin! Tampal di Telegram.',
+      en: 'Report saved ({id}) & text copied! Paste in Telegram.'
+    },
+    lapor_foto_err: {
+      id: 'Gagal memproses pratinjau foto.',
+      ms: 'Gagal memproses pratonton foto.',
+      en: 'Failed to preview photo.'
+    }
+  };
+  var row = t[key];
+  return row ? (row[lang] || row.ms) : '';
+}
+function getJenisMasalahOptionsBos(){
+  var lang = getLangTokoBos();
+  var opts = {
+    id: ['Kasir Error', 'Stok Salah', 'Laporan Salah', 'Bayar / Lisensi', 'Lainnya'],
+    ms: ['Juruwang Ralat', 'Stok Salah', 'Laporan Salah', 'Bayar / Lesen', 'Lain-lain'],
+    en: ['Cashier Error', 'Wrong Stock', 'Wrong Report', 'Payment / License', 'Other']
+  };
+  return opts[lang] || opts.ms;
+}
+function mustUpgradePinKeyBos(){ return 'km_must_upgrade_pin_' + KODE; }
+function bukaModalMigrasiPinBos(){
+  var m = document.getElementById('modalMigrasiPinBos');
+  if(!m) return;
+  var j = document.getElementById('migPinJudulBos'); if(j) j.textContent = getTeksK1Bos('mig_title');
+  var d = document.getElementById('migPinDescBos'); if(d) d.textContent = getTeksK1Bos('mig_desc');
+  var l1 = document.getElementById('migPinLbl1Bos'); if(l1) l1.textContent = getTeksK1Bos('mig_lbl1');
+  var l2 = document.getElementById('migPinLbl2Bos'); if(l2) l2.textContent = getTeksK1Bos('mig_lbl2');
+  var b1 = document.getElementById('btnSimpanMigPinBos'); if(b1) b1.textContent = getTeksK1Bos('mig_btn');
+  var b2 = document.getElementById('btnLogoutMigPinBos'); if(b2) b2.textContent = getTeksK1Bos('mig_logout');
+  var e = document.getElementById('migPinErrBos'); if(e) e.textContent = '';
+  m.style.display = 'flex';
+  if(m.classList) m.classList.add('open');
+}
+async function simpanMigrasiPinBos(){
+  var p1 = String((document.getElementById('migPinBaru1Bos') || {}).value || '').trim();
+  var p2 = String((document.getElementById('migPinBaru2Bos') || {}).value || '').trim();
+  var errEl = document.getElementById('migPinErrBos');
+  var btn = document.getElementById('btnSimpanMigPinBos');
+  if(!/^\d{6}$/.test(p1)){
+    if(errEl) errEl.textContent = getTeksK1Bos('pin_bos_6');
+    return;
+  }
+  if(p1 !== p2){
+    if(errEl) errEl.textContent = getTeksK1Bos('mig_mismatch');
+    return;
+  }
+  if(btn) btn.disabled = true;
+  if(errEl) errEl.textContent = '';
+  try{
+    await window.updatePinBos(KODE, p1);
+    try{ sessionStorage.removeItem(mustUpgradePinKeyBos()); }catch(_){}
+    if(LISENSI) LISENSI.has_pin_bos = true;
+    localStorage.removeItem('pin_bos_' + KODE);
+    localStorage.removeItem(gagalPinKey());
+    var m = document.getElementById('modalMigrasiPinBos');
+    if(m){ if(m.classList) m.classList.remove('open'); m.style.display = 'none'; }
+    var i1 = document.getElementById('migPinBaru1Bos'); if(i1) i1.value = '';
+    var i2 = document.getElementById('migPinBaru2Bos'); if(i2) i2.value = '';
+    tampilFeedbackBos('success', getTeksK1Bos('mig_ok'));
+    await bootAuthenticatedBos();
+    await tulisLog('UPGRADE_PIN_BOS_6', 'PIN BOS ditingkatkan 4 -> 6 angka', '', '');
+  }catch(e){
+    if(errEl) errEl.textContent = (e && e.message) || getTeksK1Bos('pin_bos_6');
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+window.simpanMigrasiPinBos = simpanMigrasiPinBos;
+
+// Kontak diambil persis dari bayar-lisensi.js:16-17 (tanpa WhatsApp / tanpa email lain)
+const LAPOR_TELEGRAM_ADMIN = 'kasirmudah';
+const LAPOR_EMAIL_ADMIN = 'admin@kasirmudah.app';
+let _laporFotoPreviewMetaBos = '';
+let _lastErrorBos = '';
+window.addEventListener('unhandledrejection', function(ev){
+  try{
+    var r = ev && ev.reason;
+    if(r && r.message) _lastErrorBos = String(r.message).slice(0, 300);
+  }catch(_){}
+});
+function terapkanTeksLaporBos(){
+  var btnTxt = document.getElementById('txtBtnLaporMasalahBos'); if(btnTxt) btnTxt.textContent = getTeksK1Bos('lapor_btn');
+  var j = document.getElementById('laporJudulBos'); if(j) j.textContent = getTeksK1Bos('lapor_btn');
+  var lj = document.getElementById('laporLblJenisBos'); if(lj) lj.textContent = getTeksK1Bos('lapor_lbl_jenis');
+  var li = document.getElementById('laporLblIsiBos'); if(li) li.textContent = getTeksK1Bos('lapor_lbl_isi');
+  var isi = document.getElementById('laporIsiBos'); if(isi) isi.placeholder = getTeksK1Bos('lapor_ph_isi');
+  var lf = document.getElementById('laporLblFotoBos'); if(lf) lf.textContent = getTeksK1Bos('lapor_lbl_foto');
+  var rm = document.getElementById('laporFotoReminderBos'); if(rm) rm.textContent = getTeksK1Bos('lapor_foto_reminder');
+  var rw = document.getElementById('laporRiwayatJudulBos'); if(rw) rw.textContent = getTeksK1Bos('lapor_riwayat');
+  var bt = document.getElementById('btnTutupLaporBos'); if(bt) bt.textContent = getTeksK1Bos('lapor_tutup');
+  var be = document.getElementById('btnKirimLaporEmailBos'); if(be) be.textContent = getTeksK1Bos('lapor_email_btn');
+  var bg = document.getElementById('btnKirimLaporTgBos'); if(bg) bg.textContent = getTeksK1Bos('lapor_tg_btn');
+  var sel = document.getElementById('laporJenisBos');
+  if(sel && sel.options.length === 0){
+    getJenisMasalahOptionsBos().forEach(function(lbl){
+      var opt = document.createElement('option');
+      opt.value = lbl;
+      opt.textContent = lbl;
+      sel.appendChild(opt);
+    });
+  }
+}
+function bukaModalLaporMasalahBos(){
+  terapkanTeksLaporBos();
+  var sel = document.getElementById('laporJenisBos');
+  if(sel){
+    sel.innerHTML = '';
+    getJenisMasalahOptionsBos().forEach(function(lbl){
+      var opt = document.createElement('option');
+      opt.value = lbl;
+      opt.textContent = lbl;
+      sel.appendChild(opt);
+    });
+  }
+  var st = document.getElementById('laporStatusMsgBos'); if(st) st.textContent = '';
+  var m = document.getElementById('modalLaporMasalahBos');
+  if(m){ m.style.display = 'flex'; if(m.classList) m.classList.add('open'); }
+  muatRiwayatLaporBos();
+}
+function tutupModalLaporMasalahBos(){
+  var m = document.getElementById('modalLaporMasalahBos');
+  if(m){ if(m.classList) m.classList.remove('open'); m.style.display = 'none'; }
+}
+function onPilihFotoLaporBos(input){
+  var wrap = document.getElementById('laporFotoPreviewWrapBos');
+  var img = document.getElementById('laporFotoPreviewImgBos');
+  var meta = document.getElementById('laporFotoMetaBos');
+  var st = document.getElementById('laporStatusMsgBos');
+  var file = input && input.files && input.files[0];
+  if(!file){
+    if(wrap) wrap.classList.add('hidden');
+    _laporFotoPreviewMetaBos = '';
+    return;
+  }
+  try{
+    var reader = new FileReader();
+    reader.onload = function(ev){
+      var rawImg = new Image();
+      rawImg.onload = function(){
+        var maxSide = 1280;
+        var w = rawImg.width, h = rawImg.height;
+        if(w > maxSide || h > maxSide){
+          var scale = maxSide / Math.max(w, h);
+          w = Math.round(w * scale);
+          h = Math.round(h * scale);
+        }
+        var canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        var ctx = canvas.getContext('2d');
+        ctx.drawImage(rawImg, 0, 0, w, h);
+        var q = 0.78;
+        var dataUrl = canvas.toDataURL('image/jpeg', q);
+        while(dataUrl.length * 0.75 > 950 * 1024 && q > 0.35){
+          q -= 0.1;
+          dataUrl = canvas.toDataURL('image/jpeg', q);
+        }
+        var kb = Math.max(1, Math.round((dataUrl.length * 0.75) / 1024));
+        if(img) img.src = dataUrl;
+        if(meta) meta.textContent = w + 'x' + h + ' • ~' + kb + ' KB';
+        if(wrap) wrap.classList.remove('hidden');
+        _laporFotoPreviewMetaBos = kb + ' KB';
+      };
+      rawImg.onerror = function(){ if(st) st.textContent = getTeksK1Bos('lapor_foto_err'); };
+      rawImg.src = String(ev.target.result || '');
+    };
+    reader.onerror = function(){ if(st) st.textContent = getTeksK1Bos('lapor_foto_err'); };
+    reader.readAsDataURL(file);
+  }catch(_){
+    if(st) st.textContent = getTeksK1Bos('lapor_foto_err');
+  }
+}
+async function muatRiwayatLaporBos(){
+  var box = document.getElementById('laporRiwayatListBos');
+  if(!box || !KODE) return;
+  try{
+    var res = await apiPost('/api/lapor/list', { kode_warung: KODE });
+    var rows = (res && Array.isArray(res.rows)) ? res.rows : [];
+    if(!rows.length){
+      box.innerHTML = '<div class="muted">' + esc(getTeksK1Bos('lapor_kosong')) + '</div>';
+      return;
+    }
+    box.innerHTML = rows.map(function(r){
+      var tgl = String(r.created_at || '').slice(0, 16).replace('T', ' ');
+      return '<div style="padding:8px 0;border-bottom:1px solid var(--line-soft)">'
+        + '<div><b>' + esc(r.jenis || '-') + '</b> • <span class="mono">' + esc(r.id || '-') + '</span></div>'
+        + '<div style="margin:2px 0;white-space:pre-wrap">' + esc(r.isi || '') + '</div>'
+        + '<small class="muted">' + esc(tgl) + '</small>'
+        + '</div>';
+    }).join('');
+  }catch(_){
+    box.innerHTML = '<div class="muted">' + esc(getTeksK1Bos('lapor_kosong')) + '</div>';
+  }
+}
+async function kirimLaporMasalahBos(kanal){
+  var jenisEl = document.getElementById('laporJenisBos');
+  var isiEl = document.getElementById('laporIsiBos');
+  var st = document.getElementById('laporStatusMsgBos');
+  var jenis = jenisEl ? String(jenisEl.value || '').trim() : '';
+  var isi = isiEl ? String(isiEl.value || '').trim() : '';
+  if(!isi){
+    if(st) st.textContent = getTeksK1Bos('lapor_isi_wajib');
+    if(isiEl && isiEl.focus) isiEl.focus();
+    return;
+  }
+  var lang = getLangTokoBos();
+  var bEmail = document.getElementById('btnKirimLaporEmailBos');
+  var bTg = document.getElementById('btnKirimLaporTgBos');
+  if(bEmail) bEmail.disabled = true;
+  if(bTg) bTg.disabled = true;
+  if(st) st.textContent = getTeksK1Bos('lapor_saving');
+  try{
+    var res = await apiPost('/api/lapor/create', {
+      kode_warung: KODE,
+      jenis: jenis,
+      isi: isi,
+      error_terakhir: _lastErrorBos || '',
+      bahasa: lang
+    });
+    var idLap = (res && res.id) || '-';
+    var namaWarung = (LISENSI && (LISENSI.nama_warung || LISENSI.kode_warung)) || KODE;
+    var waktuTxt = new Date().toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
+    var prefixJudul = lang === 'en' ? 'Report Problem' : 'Lapor Masalah';
+    var subj = prefixJudul + ' - ' + namaWarung + ' - ' + KODE + ' - ' + jenis;
+    var bodyLines = [
+      (lang === 'en' ? 'Shop Code' : (lang === 'ms' ? 'Kod Kedai' : 'Kode Warung')) + ': ' + KODE,
+      (lang === 'en' ? 'Shop Name' : (lang === 'ms' ? 'Nama Kedai' : 'Nama Warung')) + ': ' + namaWarung,
+      (lang === 'en' ? 'Time' : (lang === 'ms' ? 'Masa' : 'Waktu')) + ': ' + waktuTxt,
+      (lang === 'en' ? 'Type' : 'Jenis') + ': ' + jenis,
+      (lang === 'en' ? 'Message' : (lang === 'ms' ? 'Penerangan' : 'Deskripsi')) + ': ' + isi,
+      (lang === 'en' ? 'Last Error' : (lang === 'ms' ? 'Ralat Terakhir' : 'Error Terakhir')) + ': ' + (_lastErrorBos || '-'),
+      (lang === 'en' ? 'Report ID' : 'ID Laporan') + ': ' + idLap,
+      '',
+      getTeksK1Bos('lapor_foto_reminder')
+    ];
+    if(kanal === 'email'){
+      var mailtoHref = 'mailto:' + LAPOR_EMAIL_ADMIN + '?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(bodyLines.join('\n'));
+      if(st) st.textContent = getTeksK1Bos('lapor_email_ok').replace('{id}', idLap);
+      window.location.href = mailtoHref;
+    }else{
+      var tgText = prefixJudul + ' - ' + namaWarung + ' - ' + KODE + ' - ' + jenis + ' - ' + isi + ' - ' + idLap;
+      try{
+        if(navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(tgText);
+        else {
+          var ta = document.createElement('textarea');
+          ta.value = tgText; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+        }
+      }catch(_){}
+      if(st) st.textContent = getTeksK1Bos('lapor_tg_ok').replace('{id}', idLap);
+      window.open('https://t.me/' + LAPOR_TELEGRAM_ADMIN, '_blank', 'noopener');
+    }
+    if(isiEl) isiEl.value = '';
+    await muatRiwayatLaporBos();
+  }catch(e){
+    _lastErrorBos = String((e && e.message) || '').slice(0, 300);
+    if(st) st.textContent = (e && e.message) || 'Error';
+  }finally{
+    if(bEmail) bEmail.disabled = false;
+    if(bTg) bTg.disabled = false;
+  }
+}
+window.bukaModalLaporMasalahBos = bukaModalLaporMasalahBos;
+window.tutupModalLaporMasalahBos = tutupModalLaporMasalahBos;
+window.onPilihFotoLaporBos = onPilihFotoLaporBos;
+window.muatRiwayatLaporBos = muatRiwayatLaporBos;
+window.kirimLaporMasalahBos = kirimLaporMasalahBos;
+
 function bukaGateBos(){
 _handling401Bos = false;
 localStorage.setItem('bos_pin_ok_' + KODE, '1');
@@ -1416,6 +1766,8 @@ localStorage.setItem('km_sesi_bos_' + KODE, '1');
 localStorage.setItem('peran_dipilih', 'bos');
 document.getElementById('pinGate').classList.add('hidden');
 document.getElementById('bosContent').classList.remove('hidden');
+var btnLapor = document.getElementById('btnLaporMasalahBos');
+if(btnLapor){ btnLapor.hidden = false; terapkanTeksLaporBos(); }
 hitungOmset();
 setTimeout(autoArsip45Hari, 1500);
 }
@@ -1425,8 +1777,13 @@ let inp = document.getElementById('inputPin');
 let input = (inp ? inp.value : '').trim();
 let errEl = document.getElementById('pinError');
 let btn = document.getElementById('btnBukaBos');
-if(!/^\d{4}$/.test(input)){
-  if(errEl) errEl.innerText = (!input && LISENSI && !LISENSI.has_pin_bos) ? 'Buat PIN Pemilik baru 4 angka dulu, isi di atas.' : 'PIN 4 angka!';
+if(LISENSI && LISENSI.has_pin_bos === false){
+  if(!/^\d{6}$/.test(input)){
+    if(errEl) errEl.innerText = getTeksK1Bos('pin_bos_6');
+    return;
+  }
+}else if(!/^\d{6}$/.test(input) && !/^\d{4}$/.test(input)){
+  if(errEl) errEl.innerText = getTeksK1Bos('pin_bos_6');
   return;
 }
 if(btn) btn.disabled = true;
@@ -1449,9 +1806,19 @@ try{
   else if(res.token) localStorage.setItem('km_token_bos_' + KODE, res.token);
   localStorage.removeItem(gagalPinKey());
   if(inp) inp.value = '';
+  if(res.mustUpgradePin){
+    try{ sessionStorage.setItem(mustUpgradePinKeyBos(), '1'); }catch(_){}
+    bukaModalMigrasiPinBos();
+    return;
+  }
+  try{ sessionStorage.removeItem(mustUpgradePinKeyBos()); }catch(_){}
   await bootAuthenticatedBos();
 }catch(e){
   if(e && e.data && e.data.noPinSet){
+    if(!/^\d{6}$/.test(input)){
+      if(errEl) errEl.innerText = getTeksK1Bos('pin_bos_6');
+      return;
+    }
     try{
       await window.updatePinBos(KODE, input);
       if(LISENSI) LISENSI.has_pin_bos = true;
@@ -1466,8 +1833,9 @@ try{
     }
   }
   if(e && e.status === 429){
-    let sec = (e.data && e.data.retryAfterSec) || 60;
+    let sec = (e.data && e.data.retryAfterSec) || 900;
     localStorage.setItem(kunciPinKey(), String(Date.now() + sec * 1000));
+    if(errEl) errEl.innerText = (e.data && e.data.error) || getTeksK1Bos('pin_lock_15');
     cekKunciPin();
   }else if(errEl){
     errEl.innerText = e.message || 'PIN salah!';
@@ -1482,19 +1850,13 @@ let btn = resolveActionBtn(btnEl, 'btnGantiPin');
 let inp = document.getElementById('pinBaru');
 let infoEl = document.getElementById('pinInfo');
 let b = (inp ? inp.value : '').trim();
-if(!b){
-  let msg = TT('bos_isi_pin_baru_4','Isi dulu PIN baru 4 angka!');
+if(!b || !/^\d{6}$/.test(b)){
+  let msg = getTeksK1Bos('pin_bos_6');
   if(infoEl) infoEl.innerText = msg;
   tampilFeedbackBos('error', msg);
   alert(msg);
   if(inp && typeof inp.focus === 'function') inp.focus();
   return;
-}
-if(!/^\d{4}$/.test(b)){
-  let msg = TT('bos_pin_harus_4','PIN harus 4 angka!');
-  if(infoEl) infoEl.innerText = msg;
-  tampilFeedbackBos('error', msg);
-  return alert(msg);
 }
 if(!confirm(TT('bos_konfirm_tukar_pin_a','Tukar PIN Pemilik jadi "') + b + TT('bos_konfirm_tukar_pin_b','"? Semua perangkat ikut PIN baru ini.'))) return;
 setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
@@ -1502,6 +1864,7 @@ if(infoEl) infoEl.innerText = TT('bos_menyimpan_pin_baru','Menyimpan PIN baru...
 tampilFeedbackBos('loading', TT('bos_menyimpan_pin_pemilik','Menyimpan PIN Pemilik baru...'));
 try{
 await window.updatePinBos(KODE, b);
+try{ sessionStorage.removeItem(mustUpgradePinKeyBos()); }catch(_){}
 if(LISENSI) LISENSI.has_pin_bos = true;
 localStorage.removeItem('pin_bos_' + KODE);
 localStorage.removeItem(gagalPinKey());
@@ -2174,7 +2537,7 @@ async function resetPinLupa(){
 let otp = document.getElementById('otpLupaPin').value.trim();
 let pinBaru = document.getElementById('pinBaruLupa').value.trim();
 let email = document.getElementById('emailLupaPin').value.trim().toLowerCase();
-if(!/^\d{4}$/.test(pinBaru)){ alert(TT('bos_isi_pin_baru_4','PIN Baru 4 angka!')); return; }
+if(!/^\d{6}$/.test(pinBaru)){ alert(getTeksK1Bos('pin_bos_6')); return; }
 if(!otp){ alert(TT('bos_isi_otp_dulu','Isi OTP dulu')); return; }
 let infoEl = document.getElementById('lupaPinInfo');
 try{
@@ -7477,6 +7840,12 @@ setBtnBusy(btn, false);
 }
 }
 async function bootAuthenticatedBos(){
+try{
+  if(KODE && sessionStorage.getItem(mustUpgradePinKeyBos()) === '1'){
+    bukaModalMigrasiPinBos();
+    return;
+  }
+}catch(_){}
 if(typeof window.syncNegaraDariServer === 'function'){
 await window.syncNegaraDariServer(KODE);
 }

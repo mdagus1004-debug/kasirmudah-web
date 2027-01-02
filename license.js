@@ -457,7 +457,16 @@
   window.updatePinBos = async function(kode, pinBaru, authProof){
     var cleanKode = String(kode || '').trim().toUpperCase();
     var cleanPin = String(pinBaru || '').trim();
-    if(!cleanKode || !/^\d{4}$/.test(cleanPin)) throw new Error('Kode warung dan PIN 4 angka wajib valid');
+    if(!cleanKode || !/^\d{6}$/.test(cleanPin)){
+      var _langPin = 'ms';
+      try{ _langPin = String((window.getBahasa && window.getBahasa()) || localStorage.getItem('bahasa_hp') || 'ms').trim().toLowerCase(); }catch(_){}
+      var _msgPin = _langPin.indexOf('id') === 0
+        ? 'PIN Bos harus 6 angka. Contoh: 123456.'
+        : (_langPin.indexOf('en') === 0
+          ? 'Bos PIN must be 6 digits. Example: 123456.'
+          : 'PIN Bos mesti 6 digit. Contoh: 123456.');
+      throw new Error(_msgPin);
+    }
     var body = { kode: cleanKode, pinBaru: cleanPin };
     if(authProof && typeof authProof === 'object'){
       if(authProof.otpSession) body.otpSession = authProof.otpSession;

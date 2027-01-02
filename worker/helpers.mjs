@@ -378,14 +378,14 @@ const ALL_SHOP_ROLES = ['bos', 'kasir', 'pelayan', 'dapur'];
 
 const FRIENDLY_ERROR_MESSAGES = {
   service_unavailable: {
-    ms: 'Perkhidmatan sedang mengalami gangguan, sila cuba lagi sebentar.',
-    id: 'Layanan sedang gangguan, coba lagi sebentar.',
-    en: 'Service is temporarily unavailable, please try again shortly.',
+    ms: 'Perkhidmatan sedang gangguan sebentar. Cuba lagi sebentar. Pesanan kamu disimpan. Kalau perlu bantuan, lapor di dashboard Bos.',
+    id: 'Layanan sedang gangguan sebentar. Coba lagi sebentar. Order kamu disimpan. Kalau perlu bantuan, lapor di dashboard Bos.',
+    en: 'Service is temporarily unavailable. Please try again in a moment. Your order is saved. If you need help, report in Bos dashboard.',
   },
   server_error: {
-    ms: 'Maaf, berlaku ralat pada pelayan. Sila cuba lagi sebentar.',
-    id: 'Maaf, terjadi gangguan pada server. Coba lagi sebentar.',
-    en: 'Sorry, something went wrong on the server. Please try again shortly.',
+    ms: 'Berlaku masalah sebentar. Cuba lagi sebentar. Kalau masih error, lapor di dashboard Bos.',
+    id: 'Terjadi masalah sebentar. Coba lagi sebentar. Kalau masih error, lapor di dashboard Bos.',
+    en: 'Something went wrong. Please try again in a moment. If still error, report in Bos dashboard.',
   },
   not_found: {
     ms: 'Permintaan tidak dijumpai.',

@@ -187,7 +187,7 @@ function formatErrJaringanKasir(e){
 function formatErrJaringanUmumKasir(e, fallback){
   let msg = String((e && e.data && e.data.error) || (e && e.message) || '').trim();
   let isNet = !navigator.onLine || /failed to fetch|networkerror|load failed|timeout|abort|http 5\d\d/i.test(msg) || (e && Number(e.status) >= 500);
-  if(isNet) return TT('err_jaringan_aman', 'Gagal tersimpan karena gangguan jaringan atau server. Data Anda tetap aman, silakan coba lagi.');
+  if(isNet) return getPesanOfflineKasir('pay_net_err');
   return msg || fallback || TT('gagal', 'Gagal');
 }
 
@@ -285,8 +285,8 @@ async function cekPinKasir(){
   let pin = (inp ? inp.value : '').trim();
   let errEl = document.getElementById('pinErrorKasir');
   let btn = document.getElementById('btnBukaKasir');
-  if(!/^\d{4}$/.test(pin)){
-    if(errEl) errEl.innerText = TT('pin_wajib_4','PIN 4 angka!');
+  if(!/^\d{4}$/.test(pin) && !/^\d{6}$/.test(pin)){
+    if(errEl) errEl.innerText = getPesanOfflineKasir('pin_kasir_invalid');
     return;
   }
   if(btn) btn.disabled = true;
@@ -694,7 +694,29 @@ function getPesanOfflineKasir(kind, count){
       id: 'Gagal mengirim ulang. Coba lagi sebentar.',
       ms: 'Gagal menghantar semula. Cuba lagi sebentar.',
       en: 'Failed to retry. Please try again shortly.'
-    }
+    },
+    pay_net_err: {
+      id: 'Gagal tersimpan karena gangguan jaringan atau server. Data kamu tetap aman, coba lagi. Kalau masih error, lapor di dashboard Bos.',
+      ms: 'Gagal disimpan kerana gangguan rangkaian atau server. Data kamu tetap selamat, cuba lagi. Kalau masih error, lapor di dashboard Bos.',
+      en: 'Failed to save due to network or server problem. Your data is still safe, try again. If still error, report in Bos dashboard.'
+    },
+    pin_kasir_invalid: {
+      id: 'PIN Kasir harus 4 angka. Contoh: 1234.',
+      ms: 'PIN Juruwang mesti 4 digit. Contoh: 1234.',
+      en: 'Cashier PIN must be 4 digits. Example: 1234.'
+    },
+    mm_btn: { id: 'Mode Manual', ms: 'Mod Manual', en: 'Manual Mode' },
+    mm_sub: {
+      id: 'Kalkulator sementara — tidak menghapus antrian offline.',
+      ms: 'Kalkulator sementara — tidak memadam giliran luar talian.',
+      en: 'Temporary calculator — does not delete offline orders.'
+    },
+    mm_total: { id: 'Total', ms: 'Jumlah', en: 'Total' },
+    mm_bayar: { id: 'Bayar', ms: 'Bayar', en: 'Paid' },
+    mm_kembali: { id: 'Kembalian', ms: 'Baki', en: 'Change' },
+    mm_kurang: { id: 'Kurang', ms: 'Kurang', en: 'Short' },
+    mm_reset: { id: 'Reset', ms: 'Set Semula', en: 'Reset' },
+    mm_tutup: { id: 'Tutup', ms: 'Tutup', en: 'Close' }
   };
   var entry = table[kind];
   if(!entry) return '';
@@ -801,6 +823,58 @@ function onBeforeUnloadOfflineKasir(e){
 window.addEventListener('beforeunload', onBeforeUnloadOfflineKasir);
 window.addEventListener('km-sync', syncOfflineKasir);
 window.addEventListener('km-offline-updated', function(){ try{ if(_loadedOnceKasir) renderKasir(); }catch(_){} });
+function terapkanTeksModeManualKasir(){
+  var btnTxt = document.getElementById('txtModeManualBtnKasir');
+  if(btnTxt) btnTxt.textContent = getPesanOfflineKasir('mm_btn');
+  var j = document.getElementById('mmJudulKasir');
+  if(j) j.textContent = getPesanOfflineKasir('mm_btn');
+  var sub = document.getElementById('mmSubKasir');
+  if(sub) sub.textContent = getPesanOfflineKasir('mm_sub');
+  var lt = document.getElementById('mmLblTotalKasir');
+  if(lt) lt.textContent = getPesanOfflineKasir('mm_total');
+  var lb = document.getElementById('mmLblBayarKasir');
+  if(lb) lb.textContent = getPesanOfflineKasir('mm_bayar');
+  var lk = document.getElementById('mmLblKembaliKasir');
+  if(lk) lk.textContent = getPesanOfflineKasir('mm_kembali');
+  var br = document.getElementById('mmBtnResetKasir');
+  if(br) br.textContent = getPesanOfflineKasir('mm_reset');
+  var bt = document.getElementById('mmBtnTutupKasir');
+  if(bt) bt.textContent = getPesanOfflineKasir('mm_tutup');
+}
+function hitungModeManualKasir(){
+  var total = Number((document.getElementById('mmTotalKasir') || {}).value) || 0;
+  var bayar = Number((document.getElementById('mmBayarKasir') || {}).value) || 0;
+  var diff = Math.round((bayar - total) * 100) / 100;
+  var lbl = document.getElementById('mmLblKembaliKasir');
+  var out = document.getElementById('mmHasilKembaliKasir');
+  if(lbl) lbl.textContent = diff < 0 ? getPesanOfflineKasir('mm_kurang') : getPesanOfflineKasir('mm_kembali');
+  if(out){
+    out.textContent = FM(Math.abs(diff));
+    out.className = 'num ' + (diff < 0 ? 'text-danger' : 'text-success');
+  }
+}
+function resetModeManualKasir(){
+  var t = document.getElementById('mmTotalKasir');
+  var b = document.getElementById('mmBayarKasir');
+  if(t) t.value = '';
+  if(b) b.value = '';
+  hitungModeManualKasir();
+}
+function bukaModeManualKasir(){
+  terapkanTeksModeManualKasir();
+  hitungModeManualKasir();
+  var m = document.getElementById('modalModeManualKasir');
+  if(m){ m.style.display = 'flex'; if(m.classList) m.classList.add('open'); }
+}
+function tutupModeManualKasir(){
+  var m = document.getElementById('modalModeManualKasir');
+  if(m){ if(m.classList) m.classList.remove('open'); m.style.display = 'none'; }
+}
+window.bukaModeManualKasir = bukaModeManualKasir;
+window.tutupModeManualKasir = tutupModeManualKasir;
+window.hitungModeManualKasir = hitungModeManualKasir;
+window.resetModeManualKasir = resetModeManualKasir;
+if(typeof setTimeout === 'function') setTimeout(terapkanTeksModeManualKasir, 120);
 
 async function tulisLogKasir(aksi, detail){
   let payload = { aksi: aksi, detail: detail, oleh: 'KASIR ' + (stafKasirDipilih || ''), dari: '', ke: '' };
@@ -2110,8 +2184,13 @@ async function selesaiMeja(meja, idx){
       setTimeout(function(){ kirimRawBT({ auto: true }); }, 150);
     }
   }catch(e){
-    let errMsg = formatErrorHargaKasir(e, TT('gagal_bayar','Gagal memproses pembayaran.'));
-    setMsgKasir(TT('gagal_bayar','Gagal memproses pembayaran.') + ' ' + errMsg, true);
+    let isNetPayErr = !navigator.onLine || /failed to fetch|networkerror|load failed|timeout|abort|http 5\d\d/i.test(String((e && e.data && e.data.error) || (e && e.message) || '')) || (e && Number(e.status) >= 500);
+    if(isNetPayErr){
+      setMsgKasir(formatErrJaringanUmumKasir(e, TT('gagal_bayar','Gagal memproses pembayaran.')), true);
+    }else{
+      let errMsg = formatErrorHargaKasir(e, TT('gagal_bayar','Gagal memproses pembayaran.'));
+      setMsgKasir(TT('gagal_bayar','Gagal memproses pembayaran.') + ' ' + errMsg, true);
+    }
     if(navigator.onLine) await loadAll(renderKasir).catch(() => {});
   }finally{
     _sedangLunas = false;

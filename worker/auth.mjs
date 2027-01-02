@@ -10,7 +10,7 @@ const ADMIN_LOGIN_MAX_ATTEMPTS = 5;
 const SHOP_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const PIN_LOGIN_WINDOW_MS = 60 * 1000;
 const PIN_LOGIN_MAX_ATTEMPTS = 5;
-const LOGIN_LOCK_STEPS_SEC = [60, 300, 900]; // 1 menit -> 5 menit -> 15 menit
+const LOGIN_LOCK_STEPS_SEC = [900]; // 15 menit setelah 5 kali salah PIN
 const LOGIN_RL_RECORD_TTL_SEC = 3600; // riwayat eskalasi disimpan 1 jam sejak gagal terakhir
 
 async function checkLoginRateLimit(env, rlKey, now = Date.now()) {
@@ -38,7 +38,7 @@ async function recordLoginFailure(env, rlKey, prevRec, maxAttempts, now = Date.n
     const lockSec = LOGIN_LOCK_STEPS_SEC[0];
     const nextRec = { count: nextCount, level: 1, lockedUntil: now + lockSec * 1000, lastFailAt: now };
     await env.ADMIN_KV.put(rlKey, JSON.stringify(nextRec), { expirationTtl: LOGIN_RL_RECORD_TTL_SEC });
-    return { lockedNow: false, newlyLocked: true, retryAfterSec: lockSec, lockLevel: 1, rec: nextRec };
+    return { lockedNow: true, newlyLocked: true, retryAfterSec: lockSec, lockLevel: 1, rec: nextRec };
   }
   const nextRec = { count: nextCount, level: 0, lockedUntil: 0, lastFailAt: now };
   await env.ADMIN_KV.put(rlKey, JSON.stringify(nextRec), { expirationTtl: LOGIN_RL_RECORD_TTL_SEC });
