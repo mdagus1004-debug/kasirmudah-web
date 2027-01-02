@@ -109,19 +109,77 @@
     return _t('td_err_harga_invalid', 'Harga tidak valid atau kurang dari / sama dengan 0');
   }
 
-  function _getContohVarian(){
+  function _getContohByJenis(jenis){
+    var j = String(jenis || _state.jenis || 'menu');
     var info = _getShopCurrencyInfo();
     var isRp = _normCurrencyGroup(info.simbol) === 'RP';
     var lang = '';
     try{ lang = typeof window.getBahasa === 'function' ? window.getBahasa() : 'id'; }catch(_){ lang = 'id'; }
-    if(lang === 'en'){
+    if(j === 'menu'){
+      if(lang === 'en'){
+        return isRp
+          ? 'Fried Rice - 15000\nFried Noodles - 13000\nIced Tea - 5000'
+          : 'Fried Rice - 15\nFried Noodles - 13\nIced Tea - 5';
+      }
+      if(lang === 'ms'){
+        return isRp
+          ? 'Nasi Goreng - 15000\nMee Goreng - 13000\nTeh Ais - 5000'
+          : 'Nasi Goreng - 15\nMee Goreng - 13\nTeh Ais - 5';
+      }
       return isRp
-        ? 'Chicken Fried Rice: Add Egg +3000, Add Chicken +5000'
-        : 'Chicken Fried Rice: Add Egg +3, Add Chicken +5';
+        ? 'Nasi Goreng - 15000\nMie Goreng - 13000\nEs Teh Manis - 5000'
+        : 'Nasi Goreng - 15\nMie Goreng - 13\nEs Teh Manis - 5';
     }
-    return isRp
-      ? 'Nasi Goreng Ayam: Tambah Telur +3000, Tambah Ayam +5000'
-      : 'Nasi Goreng Ayam: Tambah Telur +3, Tambah Ayam +5';
+    if(j === 'bahan'){
+      if(lang === 'en') return 'Rice - 5 - kg\nChicken - 2 - kg\nCooking Oil - 1 - liter\nSalt - - kg';
+      if(lang === 'ms') return 'Beras - 5 - kg\nAyam - 2 - kg\nMinyak Masak - 1 - liter\nGaram - - kg';
+      return 'Beras - 5 - kg\nAyam - 2 - kg\nMinyak Goreng - 1 - liter\nGaram - - kg';
+    }
+    if(j === 'resep'){
+      if(lang === 'en') return 'Fried Rice: Rice 200 gram, Egg 1 pcs, Cooking Oil 20 ml';
+      if(lang === 'ms') return 'Nasi Goreng: Beras 200 gram, Telur 1 pcs, Minyak Masak 20 ml';
+      return 'Nasi Goreng: Beras 200 gram, Telur 1 pcs, Minyak Goreng 20 ml';
+    }
+    if(j === 'harga_modal'){
+      if(lang === 'en'){
+        return isRp ? 'Rice - 12000 - kg\nChicken - 35000 - kg' : 'Rice - 12 - kg\nChicken - 35 - kg';
+      }
+      return isRp ? 'Beras - 12000 - kg\nAyam - 35000 - kg' : 'Beras - 12 - kg\nAyam - 35 - kg';
+    }
+    if(j === 'kategori'){
+      if(lang === 'en') return 'Food\nDrinks\nSnacks';
+      if(lang === 'ms') return 'Makanan\nMinuman\nSnek';
+      return 'Makanan\nMinuman\nCamilan';
+    }
+    if(j === 'meja'){
+      if(lang === 'en') return 'Table 1\nTable 2\nVIP 1';
+      return 'Meja 1\nMeja 2\nVIP 1';
+    }
+    if(j === 'varian'){
+      if(lang === 'en'){
+        return isRp
+          ? 'Chicken Fried Rice: Add Egg +3000, Add Chicken +5000'
+          : 'Chicken Fried Rice: Add Egg +3, Add Chicken +5';
+      }
+      return isRp
+        ? 'Nasi Goreng Ayam: Tambah Telur +3000, Tambah Ayam +5000'
+        : 'Nasi Goreng Ayam: Tambah Telur +3, Tambah Ayam +5';
+    }
+    if(j === 'pembelian'){
+      if(lang === 'en'){
+        return isRp ? 'Rice - 10 kg - 120000\nEgg - 2 kg - 56000' : 'Rice - 10 kg - 120\nEgg - 2 kg - 56';
+      }
+      return isRp ? 'Beras - 10 kg - 120000\nTelur - 2 kg - 56000' : 'Beras - 10 kg - 120\nTelur - 2 kg - 56';
+    }
+    if(j === 'opname'){
+      if(lang === 'en') return 'Rice - 3.5 kg\nEgg - 40 pcs\nChicken - 2 kg';
+      return 'Beras - 3.5 kg\nTelur - 40 pcs\nAyam - 2 kg';
+    }
+    return CONTOH_MAP[j] || '';
+  }
+
+  function _getContohVarian(){
+    return _getContohByJenis('varian');
   }
 
   function _fm(n){
@@ -1132,24 +1190,27 @@
     var hintEl = document.getElementById('tdFormatHint');
     if(hintEl) hintEl.textContent = _t('td_hint_' + _state.jenis, '');
     var exEl = document.getElementById('tdContohText');
-    if(exEl) exEl.textContent = _state.jenis === 'varian' ? _getContohVarian() : (CONTOH_MAP[_state.jenis] || '');
+    if(exEl) exEl.textContent = _getContohByJenis(_state.jenis);
     var titleEl = document.getElementById('tdModalTitle');
     if(titleEl) titleEl.textContent = _t('td_modal_judul', 'Tempel Daftar');
     var subEl = document.getElementById('tdModalSub');
-    if(subEl) subEl.textContent = _t('td_modal_sub', '');
+    if(subEl){
+      var subTxt = _t('td_modal_sub', '');
+      subEl.textContent = subTxt;
+      subEl.hidden = !String(subTxt || '').trim();
+    }
     var lblContoh = document.getElementById('tdLblContoh');
     if(lblContoh) lblContoh.textContent = _t('td_lbl_contoh', 'Contoh Format');
     var promptHelp = document.getElementById('tdPromptHelp');
-    if(promptHelp) promptHelp.textContent = _t('td_lbl_prompt_help', 'Kalau daftarmu sudah rapi, langsung tempel di bawah. Tidak perlu tekan Salin Contoh. Kalau daftarmu masih berantakan, tekan Salin Contoh, tempel ke AI yang kamu pakai, minta AI rapikan, lalu tempel hasilnya ke sini.');
+    if(promptHelp) promptHelp.textContent = _t('td_lbl_prompt_help', 'Kalau daftar masih berantakan, tekan Salin Contoh, isi daftar kamu di contoh itu, lalu tempel ke sini.');
     var lblInput = document.getElementById('tdLblInput');
-    if(lblInput) lblInput.textContent = _t('td_lbl_input', 'Tempel atau ketik daftar di sini (1 baris = 1 data)');
+    if(lblInput) lblInput.textContent = _t('td_lbl_input', 'Kotak Daftar');
     var ta = document.getElementById('tdInputArea');
-    if(ta) ta.placeholder = _t('td_ph_input', 'Tempel atau ketik daftar di sini...');
+    if(ta) ta.placeholder = _t('td_ph_input', 'Tempel atau ketik daftar kamu di sini...');
 
     var btns = [
-      ['tdBtnSalinContoh', 'td_btn_salin_contoh', 'Salin Daftar'],
       ['tdBtnPakaiContoh', 'td_btn_pakai_contoh', 'Isi ke Kotak'],
-      ['tdBtnSalinPrompt', 'td_btn_salin_prompt', 'Salin Contoh'],
+      ['tdBtnSalinContoh', 'td_btn_salin_contoh', 'Salin Contoh'],
       ['tdBtnPratinjau', 'td_btn_pratinjau', 'Pratinjau'],
       ['tdBtnBersihkan', 'td_btn_bersihkan', 'Bersihkan'],
       ['tdBtnSimpanSemua', 'td_btn_simpan_semua', 'Simpan Semua'],
@@ -1456,14 +1517,15 @@
     _renderPreview();
   }
 
-  function salinContohTempelDaftar(){
-    var ex = _state.jenis === 'varian' ? _getContohVarian() : (CONTOH_MAP[_state.jenis] || '');
+  function salinContohTempelDaftar(jenisOverride){
+    var j = jenisOverride || _state.jenis;
+    var ex = _getContohByJenis(j);
     _copyText(ex, 'td_copied_ok');
   }
 
   function pakaiContohTempelDaftar(){
     var ta = document.getElementById('tdInputArea');
-    var ex = _state.jenis === 'varian' ? _getContohVarian() : (CONTOH_MAP[_state.jenis] || '');
+    var ex = _getContohByJenis(_state.jenis);
     if(ta) ta.value = ex;
     if(_state.drafts) _state.drafts[_state.jenis] = ex;
     updateLineCountTempelDaftar();
@@ -1471,10 +1533,7 @@
   }
 
   function salinPromptMetaAi(jenisOverride){
-    var j = jenisOverride || _state.jenis;
-    var fallback = j === 'varian' ? _getContohVarian() : (CONTOH_MAP[j] || '');
-    var prompt = _t('td_meta_prompt_' + j, fallback);
-    _copyText(prompt, 'td_prompt_copied');
+    return salinContohTempelDaftar(jenisOverride);
   }
 
   function bersihkanTempelDaftar(){
@@ -1891,15 +1950,15 @@
 
   function _renderMetaNota(){
     var lbl = document.getElementById('pmbTempelHint');
-    if(lbl) lbl.textContent = _t('td_hint_pembelian', 'Tempel atau ketik daftar barang belanja di bawah. 1 baris = 1 barang.\nDaftar ini hanya mengisi baris di formulir Nota Pembelian. Kamu masih bisa periksa dulu sebelum simpan.');
+    if(lbl) lbl.textContent = _t('td_hint_pembelian', 'Tempel barang belanja di bawah. 1 baris = 1 barang.\nDaftar ini mengisi baris nota. Periksa dulu sebelum simpan.');
     var ta = document.getElementById('pmbTempelInput');
-    if(ta) ta.placeholder = CONTOH_MAP.pembelian;
+    if(ta) ta.placeholder = _getContohByJenis('pembelian');
     var btnPr = document.getElementById('btnPmbTempelPratinjau');
     if(btnPr) btnPr.textContent = _t('td_btn_pratinjau', 'Pratinjau');
     var btnAp = document.getElementById('btnPmbTempelTerapkan');
     if(btnAp) btnAp.textContent = _t('td_btn_terapkan_nota', 'Isi Baris Nota');
     var btnPm = document.getElementById('btnPmbTempelPrompt');
-    if(btnPm) btnPm.textContent = _t('td_btn_salin_prompt', 'Salin Contoh');
+    if(btnPm) btnPm.textContent = _t('td_btn_salin_contoh', 'Salin Contoh');
     var lblNew = document.getElementById('lblPmbTempelAllowNew');
     if(lblNew) lblNew.textContent = _t('td_btn_buat_bahan_baru_nota', 'Izinkan tambah bahan baru sekalian');
     updateLineCountNota();
@@ -1994,15 +2053,15 @@
 
   function _renderMetaOpname(){
     var lbl = document.getElementById('opnameTempelHint');
-    if(lbl) lbl.textContent = _t('td_hint_opname', 'Tempel atau ketik hitungan sisa barang di bawah. 1 baris = 1 barang.\nDaftar ini hanya mengisi kolom hitungan di formulir ini. Kamu masih bisa periksa dulu sebelum simpan.');
+    if(lbl) lbl.textContent = _t('td_hint_opname', 'Tempel hitungan sisa barang di bawah. 1 baris = 1 barang.\nDaftar ini mengisi kolom hitungan. Periksa dulu sebelum simpan.');
     var ta = document.getElementById('opnameTempelInput');
-    if(ta) ta.placeholder = CONTOH_MAP.opname;
+    if(ta) ta.placeholder = _getContohByJenis('opname');
     var btnPr = document.getElementById('btnOpnameTempelPratinjau');
     if(btnPr) btnPr.textContent = _t('td_btn_pratinjau', 'Pratinjau');
     var btnAp = document.getElementById('btnOpnameTempelTerapkan');
     if(btnAp) btnAp.textContent = _t('td_btn_terapkan_opname', 'Isi Hitungan');
     var btnPm = document.getElementById('btnOpnameTempelPrompt');
-    if(btnPm) btnPm.textContent = _t('td_btn_salin_prompt', 'Salin Contoh');
+    if(btnPm) btnPm.textContent = _t('td_btn_salin_contoh', 'Salin Contoh');
     updateLineCountOpname();
   }
 
