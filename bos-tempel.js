@@ -40,6 +40,22 @@
     targetKategori: '',
     katPerDapur: {},
     katLoaded: false,
+    hpMode: 'input',
+    hpStep: 'auto',
+    drillDapurId: '',
+    drillKategori: '',
+    drillMenuId: '',
+    openDapurs: {},
+    openKategoris: {},
+    openMenuId: '',
+    openSharedBahan: false,
+    openTables: false,
+    menuLimit: 10,
+    bahanLimit: 10,
+    mejaLimit: 10,
+    searchMenu: '',
+    searchBahan: '',
+    searchMeja: '',
   };
 
   var _notaState = {
@@ -1656,7 +1672,7 @@
       };
       var fmtEntry = fmtMap[_state.jenis] || fmtMap.menu;
       var fmtLabel = fmtEntry[langNow] || fmtEntry.id;
-      promptHelp.textContent = _t('td_lbl_prompt_help', 'Tempel apa saja, otomatis jadi rapi') + ': ' + fmtLabel;
+      promptHelp.textContent = _t('td_lbl_prompt_help', 'Tempel apa saja, langsung jadi rapi') + ': ' + fmtLabel;
     }
     var lblInput = document.getElementById('tdLblInput');
     if(lblInput) lblInput.textContent = _t('td_lbl_input', 'Kotak Daftar');
@@ -2061,6 +2077,11 @@
     _state.rows = [];
     _state.previewed = false;
     _treeState.pendingAction = null;
+    if(!modal.classList.contains('open')){
+      _treeState.hpMode = 'input';
+      _treeState.hpStep = (nextJenis === 'bahan') ? 'bahan' : ((nextJenis === 'meja') ? 'meja' : 'auto');
+    }
+    _syncHpModeUI();
     _syncUnsavedGuardUI();
     var msg = document.getElementById('tdStatusMsg');
     if(msg){ msg.textContent = ''; msg.className = 'muted'; }
@@ -2078,7 +2099,9 @@
     }
     _renderPreview();
     modal.classList.add('open');
-    _loadVisibleTreeRecipes();
+    if(!_isHpViewport()){
+      _loadVisibleTreeRecipes(false);
+    }
   }
 
   function tutupModalTempelDaftar(){
@@ -2101,6 +2124,13 @@
     _state.rows = [];
     _state.previewed = false;
     _state.showAllPreview = false;
+    if(jenis === 'bahan'){
+      _treeState.hpStep = 'bahan';
+    }else if(jenis === 'meja'){
+      _treeState.hpStep = 'meja';
+    }else if(_treeState.hpStep === 'bahan' || _treeState.hpStep === 'meja'){
+      _treeState.hpStep = 'auto';
+    }
     var msg = document.getElementById('tdStatusMsg');
     if(msg){ msg.textContent = ''; msg.className = 'muted'; }
     _renderTabs();
@@ -2110,6 +2140,7 @@
     if(jenis === 'bahan' || jenis === 'harga_modal' || jenis === 'resep' || jenis === 'varian'){
       await _ensureStokDataReady();
     }
+    _renderTree();
     if(_state.previewedByTab && _state.previewedByTab[jenis] && ta && ta.value.trim()){
       _state.rows = _parseCurrentJenis(ta.value);
       _state.previewed = true;
@@ -2892,6 +2923,23 @@
     return out;
   }
 
+  function _getDedupedTreeDapurs(){
+    var raw = _getDapurs();
+    var seen = {};
+    var out = [];
+    for(var i = 0; i < raw.length; i++){
+      var d = raw[i];
+      if(!d) continue;
+      var id = String(d.id || d.$id || '').trim();
+      var nama = String(d.nama || '').trim();
+      var key = id ? ('id:' + id) : ('empty:' + _normName(nama));
+      if(seen[key]) continue;
+      seen[key] = true;
+      out.push({ id: id, nama: nama || _t('td_dapur_utama_nama', 'Dapur Utama') });
+    }
+    return out;
+  }
+
   function _getDedupedTreeMejas(){
     var raw = _getMejas();
     var seen = {};
@@ -3169,7 +3217,7 @@
     if(wrap){
       wrap.classList.toggle('hidden', _state.jenis !== 'menu');
     }
-    var dapurs = _getDapurs();
+    var dapurs = _getDedupedTreeDapurs();
     if(!dapurs.length){
       var mainNm = _t('td_dapur_utama_nama', 'Dapur Utama');
       if(selD){ selD.innerHTML = ''; selD.classList.add('hidden'); }
@@ -3235,29 +3283,327 @@
     _treeState.targetKategori = String(katNama || '').trim();
   }
 
-  function _renderTree(){
+  function _isHpViewport(){
+    if(typeof window !== 'undefined' && typeof window.innerWidth === 'number'){
+      return window.innerWidth < 720;
+    }
+    return false;
+  }
+
+  function _syncHpModeUI(){
+    var modal = document.getElementById('modalTempelDaftarBos');
+    var mode = (_treeState.hpMode === 'tree') ? 'tree' : 'input';
+    if(modal && typeof modal.setAttribute === 'function'){
+      modal.setAttribute('data-hp-mode', mode);
+    }
+    var btnIn = document.getElementById('tdBtnModeInput');
+    var btnTr = document.getElementById('tdBtnModeTree');
+    if(btnIn){
+      btnIn.textContent = _t('td_hp_toggle_input', 'Isi Daftar');
+      btnIn.className = (mode === 'input') ? 'btn-primary' : 'btn-ghost';
+    }
+    if(btnTr){
+      btnTr.textContent = _t('td_hp_toggle_pohon', 'Tampilkan Pohon');
+      btnTr.className = (mode === 'tree') ? 'btn-primary' : 'btn-ghost';
+    }
+  }
+
+  function setModeHpTempelDaftar(mode){
+    _treeState.hpMode = (mode === 'tree') ? 'tree' : 'input';
+    _syncHpModeUI();
+    if(_treeState.hpMode === 'tree'){
+      _renderTree();
+    }
+  }
+
+  function _buildDapurTreeBuckets(dapurList, allMenus, katMapRead, lblDefKat){
+    return dapurList.map(function(dObj){
+      var did = String(dObj.id || '');
+      var dNama = String(dObj.nama || '').trim() || _t('td_dapur_utama_nama', 'Dapur Utama');
+      var dMenus = allMenus.filter(function(m){
+        return _resolveMenuDapurIdLocal(m, dapurList) === did;
+      });
+      var katGroups = {};
+      var katOrder = [];
+      function ensureKatGroup(kRaw){
+        var kNama = String(kRaw || '').trim() || lblDefKat;
+        var kKey = _normName(kNama);
+        if(!katGroups[kKey]){
+          katGroups[kKey] = { key: kKey, nama: kNama, menus: [] };
+          katOrder.push(kKey);
+        }
+        return katGroups[kKey];
+      }
+      if(did && Array.isArray(katMapRead[did])){
+        katMapRead[did].forEach(ensureKatGroup);
+      }
+      dMenus.forEach(function(m){
+        var mKat = String(m.kategori || m.kat || '').trim() || lblDefKat;
+        ensureKatGroup(mKat).menus.push(m);
+      });
+      return { id: did, nama: dNama, menus: dMenus, katGroups: katGroups, katOrder: katOrder };
+    });
+  }
+
+  function _resolveEffectiveHpStep(buckets, allMenus){
+    if(_treeState.hpStep === 'bahan') return 'bahan';
+    if(_treeState.hpStep === 'meja') return 'meja';
+    if(_treeState.hpStep === 'detail' && _treeState.drillMenuId && allMenus.some(function(m){ return String(m.id || '') === _treeState.drillMenuId; })){
+      return 'detail';
+    }
+    if(_treeState.hpStep === 'menu' || _treeState.hpStep === 'kategori' || _treeState.hpStep === 'dapur'){
+      if(_treeState.hpStep === 'dapur' && buckets.length <= 1){
+        var onlyB = buckets[0];
+        if(onlyB){
+          _treeState.drillDapurId = onlyB.id;
+          if(onlyB.katOrder.length <= 1){
+            _treeState.drillKategori = onlyB.katOrder[0] ? onlyB.katGroups[onlyB.katOrder[0]].nama : '';
+            return 'menu';
+          }
+          return 'kategori';
+        }
+      }
+      return _treeState.hpStep;
+    }
+    // mode 'auto'
+    if(buckets.length <= 1){
+      var single = buckets[0];
+      if(!single) return 'dapur';
+      _treeState.drillDapurId = single.id;
+      if(single.katOrder.length <= 1){
+        _treeState.drillKategori = single.katOrder[0] ? single.katGroups[single.katOrder[0]].nama : '';
+        return 'menu';
+      }
+      return 'kategori';
+    }
+    return 'dapur';
+  }
+
+  function _buildMenuDetailHtml(m, dObj, mKat, ctx){
+    var mid = String(m.id || '');
+    var mNama = String(m.n || m.nama || '').trim();
+    var mDid = String((dObj && dObj.id) || _resolveMenuDapurIdLocal(m, ctx.dapurList) || '');
+    var editCueHtml = ctx.editCueHtml;
+
+    var actKatIdx = _registerTreeAction({
+      jenis: 'kategori',
+      menuId: mid,
+      dapurId: mDid,
+      kategori: mKat,
+      draft: mKat,
+      contextInfo: null,
+    });
+
+    var rawVars = Array.isArray(ctx.vMap[mid]) ? ctx.vMap[mid] : (Array.isArray(m.varians) ? m.varians : []);
+    var paidVars = rawVars.filter(function(v){ return v && Number(v.tambah) > 0; });
+    var varBlockHtml = '';
+    if(paidVars.length){
+      var varBtns = paidVars.map(function(v){
+        var actVarIdx = _registerTreeAction({
+          jenis: 'varian',
+          menuId: mid,
+          dapurId: mDid,
+          kategori: mKat,
+          draft: mNama + ': ' + String(v.nama || '').trim() + ' +' + _formatNumClean(v.tambah),
+          contextInfo: null,
+        });
+        return '<button type="button" class="td-tree-branch td-tree-branch-inline" onclick="klikPohonKeTempel(' + actVarIdx + ')">'
+          + '<span>' + _esc(v.nama) + ' +' + _esc(_fm(v.tambah)) + '</span>'
+          + editCueHtml + '</button>';
+      }).join('');
+      varBlockHtml = '<div class="td-tree-static" style="color:#0f172a">├── ' + _esc(ctx.lblVar) + ':'
+        + '<div style="display:flex;flex-wrap:wrap;gap:4px;padding-left:14px;margin-top:2px">' + varBtns + '</div></div>';
+    }else{
+      varBlockHtml = '<div class="td-tree-static" style="color:#475569">├── ' + _esc(ctx.lblVar) + ': <span class="muted">' + _esc(ctx.lblNone) + '</span></div>';
+    }
+
+    var rinc = _getTreeRincianForMenu(m);
+    var resNames = [];
+    var bahanLines = [];
+    rinc.forEach(function(r){
+      var bObj = (r.bahan_id && ctx.bahanById[r.bahan_id]) || ctx.bahanByName[_normName(r.nama_bahan || r.bahan_nama || r.nama || '')];
+      var bNama = bObj ? bObj.nama : String(r.nama_bahan || r.bahan_nama || r.nama || '').trim();
+      if(!bNama) return;
+      var bId = bObj ? bObj.id : (r.bahan_id || '');
+      var bSatCanon = _normSatuan((bObj && bObj.satuan) || r.satuan || r.satuan_bahan || '');
+      var hbNum = (bObj && bObj.harga_beli !== null && bObj.harga_beli !== undefined && Number(bObj.harga_beli) > 0)
+        ? Number(bObj.harga_beli)
+        : ((r.harga_beli !== null && r.harga_beli !== undefined && Number(r.harga_beli) > 0) ? Number(r.harga_beli) : 0);
+      resNames.push(bNama);
+      var hbVal = hbNum > 0
+        ? _fm(hbNum) + (bSatCanon ? '/' + _satuanLabel(bSatCanon) : '')
+        : ctx.lblNone;
+      var usedMenus = _getMenusUsingBahan(bNama, bId, ctx.allMenus, ctx.bahanById, ctx.bahanByName);
+      var actBhnIdx = _registerTreeAction({
+        jenis: 'bahan',
+        menuId: mid,
+        dapurId: mDid,
+        kategori: mKat,
+        draft: bNama,
+        contextInfo: { type: 'bahan', nama: bNama, menus: usedMenus },
+      });
+      var hbDraft = hbNum > 0
+        ? (bNama + ' - ' + _formatNumClean(hbNum) + (bSatCanon ? (' - ' + bSatCanon) : ''))
+        : (bNama + (bSatCanon ? (' - 0 - ' + bSatCanon) : ''));
+      var actHrgIdx = _registerTreeAction({
+        jenis: 'harga_modal',
+        menuId: mid,
+        dapurId: mDid,
+        kategori: mKat,
+        draft: hbDraft,
+        contextInfo: { type: 'harga_modal', nama: bNama, menus: usedMenus },
+      });
+      bahanLines.push(
+        '<button type="button" class="td-tree-branch td-tree-branch-sub" onclick="klikPohonKeTempel(' + actBhnIdx + ')">'
+        + '<span>└── ' + _esc(ctx.lblBhn) + ': <b>' + _esc(bNama) + '</b></span>'
+        + editCueHtml + '</button>'
+        + '<button type="button" class="td-tree-branch td-tree-branch-sub" style="padding-left:30px" onclick="klikPohonKeTempel(' + actHrgIdx + ')">'
+        + '<span>└── ' + _esc(ctx.lblHrg) + ': ' + _esc(hbVal) + '</span>'
+        + editCueHtml + '</button>'
+      );
+    });
+
+    var resBlockHtml = '';
+    if(resNames.length){
+      var actResIdx = _registerTreeAction({
+        jenis: 'resep',
+        menuId: mid,
+        dapurId: mDid,
+        kategori: mKat,
+        draft: _buildRecipeDraft(mNama, rinc, ctx.bahanById, ctx.bahanByName),
+        contextInfo: null,
+      });
+      resBlockHtml = '<button type="button" class="td-tree-branch" style="color:#0f172a" onclick="klikPohonKeTempel(' + actResIdx + ')">'
+        + '<span>└── ' + _esc(ctx.lblRes) + ': ' + _esc(resNames.join(', ')) + '</span>'
+        + editCueHtml + '</button>';
+    }else{
+      resBlockHtml = '<div class="td-tree-static" style="color:#475569">└── ' + _esc(ctx.lblRes) + ': <span class="muted">' + _esc(ctx.lblNone) + '</span></div>';
+    }
+
+    return '<div class="td-tree-detail-box">'
+      + '<button type="button" class="td-tree-branch" style="color:#475569" onclick="klikPohonKeTempel(' + actKatIdx + ')">'
+      + '<span>├── ' + _esc(ctx.lblKat) + ': ' + _esc(mKat) + '</span>'
+      + editCueHtml + '</button>'
+      + varBlockHtml
+      + resBlockHtml
+      + bahanLines.join('')
+      + '</div>';
+  }
+
+  function _buildMenuCardHtml(m, dObj, mKat, ctx, forceExpanded, isHpMode){
+    var mid = String(m.id || '');
+    var mNama = String(m.n || m.nama || '').trim();
+    var mHarga = m.h !== undefined ? m.h : m.harga;
+    var mHargaNum = Number(mHarga);
+    var mHargaDraft = Number.isFinite(mHargaNum) ? _formatNumClean(mHargaNum) : String(mHarga || '');
+    var isSel = Boolean(_treeState.selectedMenuId && _treeState.selectedMenuId === mid);
+    var isOpen = Boolean(forceExpanded || (_treeState.openMenuId && _treeState.openMenuId === mid));
+    var mDid = String((dObj && dObj.id) || _resolveMenuDapurIdLocal(m, ctx.dapurList) || '');
+    var actMenuIdx = _registerTreeAction({
+      jenis: 'menu',
+      menuId: mid,
+      dapurId: mDid,
+      kategori: mKat,
+      draft: mNama + ' - ' + mHargaDraft,
+      contextInfo: null,
+    });
+    var midJs = _esc(mid).replace(/'/g, '&#39;');
+    var arrow = isOpen ? '▾' : '›';
+    var lblToggle = isOpen ? _t('td_tree_tutup', 'Tutup') : _t('td_tree_buka', 'Buka');
+    var rowClickAttr = isHpMode
+      ? ('bukaLangkahMenuPohon(\'' + midJs + '\')')
+      : ('toggleLipatMenuPohon(\'' + midJs + '\')');
+    return '<div class="td-tree-card' + (isSel ? ' is-selected' : '') + '" data-menu-id="' + _esc(mid) + '">'
+      + '<div class="td-tree-row">'
+      + (forceExpanded ? '' : '<button type="button" class="td-tree-fold-btn" aria-expanded="' + (isOpen ? 'true' : 'false') + '" aria-label="' + _esc(lblToggle) + '" onclick="toggleLipatMenuPohon(\'' + midJs + '\')">' + arrow + '</button>')
+      + '<button type="button" class="td-tree-row-main" onclick="' + rowClickAttr + '">'
+      + '<span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0">'
+      + '<b>' + _esc(mNama) + ' — ' + _esc(_fm(mHarga)) + '</b>'
+      + (isSel ? '<span class="tag siap" style="font-size:10px">' + _esc(ctx.lblSel) + '</span>' : '')
+      + '</span></button>'
+      + '<button type="button" class="td-tree-edit-cue" onclick="if(event&&event.stopPropagation)event.stopPropagation();klikPohonKeTempel(' + actMenuIdx + ')">' + _esc(ctx.lblEdit) + '</button>'
+      + '</div>'
+      + (isOpen ? _buildMenuDetailHtml(m, dObj, mKat, ctx) : '')
+      + '</div>';
+  }
+
+  function _renderMoreBar(containerEl, remaining, kind){
+    if(!containerEl) return;
+    if(remaining > 0){
+      var step = Math.min(10, remaining);
+      var lblMore = _t('td_tree_lihat_lagi_tpl', 'Lihat lagi {n}', { n: step });
+      var lblRem = _t('td_tree_more_tpl', 'dan {n} Menu lagi', { n: remaining });
+      if(kind !== 'menu'){
+        lblRem = '+' + remaining;
+      }
+      containerEl.innerHTML = '<div class="td-tree-more-bar">'
+        + '<small class="muted" style="font-weight:700">' + _esc(lblRem) + '</small>'
+        + '<button type="button" class="btn-ghost" id="tdTreeBtnMore_' + _esc(kind) + '" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="lihatLagiPohonTempel(\'' + _esc(kind) + '\')">'
+        + _esc(lblMore) + '</button></div>';
+    }else{
+      containerEl.innerHTML = '';
+    }
+  }
+
+  function _renderTree(opts){
+    var skipSearchSync = Boolean(opts && opts.skipSearchInputSync);
+    var treeSecEl = document.getElementById('tdTreeSection');
     var titleEl = document.getElementById('tdTreeTitle');
     var helpEl = document.getElementById('tdTreeHelp');
+    var navEl = document.getElementById('tdTreeNavBar');
+    var searchMenuWrap = document.getElementById('tdTreeSearchMenuWrap');
+    var searchMenuInput = document.getElementById('tdTreeSearchMenu');
     var listEl = document.getElementById('tdTreeList');
     var moreEl = document.getElementById('tdTreeMoreWrap');
     var sharedEl = document.getElementById('tdTreeSharedWrap');
-    var tblTitleEl = document.getElementById('tdTreeTablesTitle');
+    var sharedHdrEl = document.getElementById('tdTreeSharedHeader');
+    var sharedBodyEl = document.getElementById('tdTreeSharedBody');
+    var searchBahanInput = document.getElementById('tdTreeSearchBahan');
+    var sharedListEl = document.getElementById('tdTreeSharedList');
+    var sharedMoreEl = document.getElementById('tdTreeSharedMoreWrap');
+    var tblBoxEl = document.getElementById('tdTreeTablesBox');
+    var tblHdrEl = document.getElementById('tdTreeTablesHeader');
+    var tblBodyEl = document.getElementById('tdTreeTablesBody');
+    var searchMejaInput = document.getElementById('tdTreeSearchMeja');
     var tblListEl = document.getElementById('tdTreeTablesList');
+    var tblMoreEl = document.getElementById('tdTreeTablesMoreWrap');
     if(!listEl) return;
 
+    _syncHpModeUI();
     _treeState.actions = [];
 
     if(titleEl) titleEl.textContent = _t('td_tree_title', 'Struktur Menu & Resep - Terhubung');
     if(helpEl) helpEl.textContent = _t('td_tree_help', 'Pilih Menu untuk sorot. Bahan yang dipakai banyak Menu tetap 1 kali di daftar Bahan.');
-    if(tblTitleEl) tblTitleEl.textContent = _t('td_tree_tables_title', 'Meja - Untuk Order, Tidak Masuk Pohon');
+
+    if(!skipSearchSync){
+      if(searchMenuInput){
+        searchMenuInput.placeholder = _t('td_tree_cari_menu_ph', 'Cari menu...');
+        if(searchMenuInput.value !== _treeState.searchMenu) searchMenuInput.value = _treeState.searchMenu;
+      }
+      if(searchBahanInput){
+        searchBahanInput.placeholder = _t('td_tree_cari_bahan_ph', 'Cari bahan...');
+        if(searchBahanInput.value !== _treeState.searchBahan) searchBahanInput.value = _treeState.searchBahan;
+      }
+      if(searchMejaInput){
+        searchMejaInput.placeholder = _t('td_tree_cari_meja_ph', 'Cari meja...');
+        if(searchMejaInput.value !== _treeState.searchMeja) searchMejaInput.value = _treeState.searchMeja;
+      }
+    }
 
     var lblEdit = _t('td_tree_edit', 'Ubah');
     var editCueHtml = '<span class="td-tree-edit-cue">' + _esc(lblEdit) + '</span>';
+    var lblBack = _t('td_tree_kembali', 'Kembali');
+    var lblNoMatch = _t('td_tree_cari_kosong', 'Tidak ada yang cocok.');
 
     var kode = _kode();
-    var allDapurs = _getDapurs();
+    var allDapurs = _getDedupedTreeDapurs();
+    var dapurList = allDapurs.length
+      ? allDapurs
+      : [{ id: '', nama: _t('td_dapur_utama_nama', 'Dapur Utama') }];
     var allMenus = _getDedupedTreeMenus();
     var allBahan = _getDedupedTreeBahan();
+    var allMejas = _getDedupedTreeMejas();
+
     var bahanById = {};
     var bahanByName = {};
     allBahan.forEach(function(b){
@@ -3270,7 +3616,6 @@
       ? (window.getMenuVarianMap(kode) || {})
       : {};
 
-    // Hitung pemakaian lintas Menu untuk setiap Bahan (supaya Bos tahu Bahan tetap 1 kali)
     var bahanUseCount = {};
     allMenus.forEach(function(m){
       var rinc = _getTreeRincianForMenu(m);
@@ -3284,310 +3629,539 @@
       });
     });
 
+    var lblDefKat = _t('td_tree_kat_makanan', 'Makanan');
     var lblDapur = _t('td_tree_dapur', 'Dapur');
     var lblKat = _t('td_tree_kategori', 'Kategori');
-    var lblVar = _t('td_tree_varian', 'Varian Berbayar');
-    var lblRes = _t('td_tree_resep', 'Resep');
-    var lblBhn = _t('td_tree_bahan', 'Bahan');
-    var lblHrg = _t('td_tree_harga_beli', 'Harga Beli');
-    var lblNone = _t('td_tree_belum_ada', 'Belum ada');
-    var lblDefKat = _t('td_tree_kat_makanan', 'Makanan');
-    var lblSel = _t('td_tree_selected', 'Sedang dilihat');
     var lblDapurKosong = _t('td_tree_dapur_kosong', 'Belum ada Menu di dapur ini.');
 
-    if(!allMenus.length && !allDapurs.length){
-      listEl.innerHTML = '<p class="muted" style="margin:0;font-size:12px">'
-        + _esc(_t('td_tree_empty', 'Belum ada Menu. Tempel Menu di bawah dulu.')) + '</p>';
-      if(moreEl) moreEl.innerHTML = '';
-    }else{
-      var TREE_LIMIT = 10;
-      var isCompact = allMenus.length > TREE_LIMIT && !_treeState.showAll;
-      var hiddenCnt = isCompact ? (allMenus.length - TREE_LIMIT) : 0;
-      var renderedMenuCount = 0;
+    var ctx = {
+      dapurList: dapurList,
+      allMenus: allMenus,
+      bahanById: bahanById,
+      bahanByName: bahanByName,
+      vMap: vMap,
+      editCueHtml: editCueHtml,
+      lblEdit: lblEdit,
+      lblKat: lblKat,
+      lblVar: _t('td_tree_varian', 'Varian Berbayar'),
+      lblRes: _t('td_tree_resep', 'Resep'),
+      lblBhn: _t('td_tree_bahan', 'Bahan'),
+      lblHrg: _t('td_tree_harga_beli', 'Harga Beli'),
+      lblNone: _t('td_tree_belum_ada', 'Belum ada'),
+      lblSel: _t('td_tree_selected', 'Sedang dilihat'),
+    };
 
-      // Kelompokkan Dapur -> Kategori -> Menu
-      var dapurList = allDapurs.length
-        ? allDapurs.slice()
-        : [{ id: '', nama: _t('td_dapur_utama_nama', 'Dapur Utama') }];
+    var katMapRead = _getKatPerDapurMap();
+    var buckets = _buildDapurTreeBuckets(dapurList, allMenus, katMapRead, lblDefKat);
+    var isHp = _isHpViewport();
+    var menuQuery = _normName(_treeState.searchMenu);
+    var bahanQuery = _normName(_treeState.searchBahan);
+    var mejaQuery = _normName(_treeState.searchMeja);
+    var menuLimit = Math.max(10, Number(_treeState.menuLimit) || 10);
+    var bahanLimit = Math.max(10, Number(_treeState.bahanLimit) || 10);
+    var mejaLimit = Math.max(10, Number(_treeState.mejaLimit) || 10);
 
-      function buildMenuCardHtml(m, dObj, mKat){
-        var mid = String(m.id || '');
-        var mNama = String(m.n || m.nama || '').trim();
-        var mHarga = m.h !== undefined ? m.h : m.harga;
-        var mHargaNum = Number(mHarga);
-        var mHargaDraft = Number.isFinite(mHargaNum) ? _formatNumClean(mHargaNum) : String(mHarga || '');
-        var isSel = Boolean(_treeState.selectedMenuId && _treeState.selectedMenuId === mid);
-        var mDid = String(dObj.id || _resolveMenuDapurIdLocal(m, allDapurs) || '');
-
-        var actMenuIdx = _registerTreeAction({
-          jenis: 'menu',
-          menuId: mid,
-          dapurId: mDid,
-          kategori: mKat,
-          draft: mNama + ' - ' + mHargaDraft,
-          contextInfo: null,
-        });
-        var actKatIdx = _registerTreeAction({
-          jenis: 'kategori',
-          menuId: mid,
-          dapurId: mDid,
-          kategori: mKat,
-          draft: mKat,
-          contextInfo: null,
-        });
-
-        var rawVars = Array.isArray(vMap[mid]) ? vMap[mid] : (Array.isArray(m.varians) ? m.varians : []);
-        var paidVars = rawVars.filter(function(v){ return v && Number(v.tambah) > 0; });
-        var varBlockHtml = '';
-        if(paidVars.length){
-          var varBtns = paidVars.map(function(v){
-            var actVarIdx = _registerTreeAction({
-              jenis: 'varian',
-              menuId: mid,
-              dapurId: mDid,
-              kategori: mKat,
-              draft: mNama + ': ' + String(v.nama || '').trim() + ' +' + _formatNumClean(v.tambah),
-              contextInfo: null,
+    function renderSharedBahanContents(expanded){
+      var sharedLbl = _t('td_tree_shared_lbl', 'Daftar Bahan (1 kali)');
+      if(sharedHdrEl){
+        var arrB = expanded ? '▾' : '›';
+        sharedHdrEl.innerHTML = '<button type="button" class="td-tree-acc-head" aria-expanded="' + (expanded ? 'true' : 'false') + '" onclick="toggleLipatBahanPohon()">'
+          + '<span>' + arrB + ' ' + _esc(sharedLbl) + ' (' + allBahan.length + ')</span>'
+          + '<small class="muted">' + _esc(expanded ? _t('td_tree_tutup', 'Tutup') : _t('td_tree_buka', 'Buka')) + '</small>'
+          + '</button>';
+      }
+      if(sharedBodyEl){
+        sharedBodyEl.classList.toggle('hidden', !expanded);
+      }
+      if(!expanded){
+        if(sharedListEl) sharedListEl.innerHTML = '';
+        if(sharedMoreEl) sharedMoreEl.innerHTML = '';
+        return;
+      }
+      var filteredBahan = bahanQuery
+        ? allBahan.filter(function(b){ return _normName(b.nama).indexOf(bahanQuery) >= 0; })
+        : allBahan;
+      var shownBahan = filteredBahan.slice(0, bahanLimit);
+      var remBahan = Math.max(0, filteredBahan.length - shownBahan.length);
+      if(sharedListEl){
+        if(!filteredBahan.length){
+          sharedListEl.innerHTML = '<small class="muted">' + _esc(allBahan.length ? lblNoMatch : ctx.lblNone) + '</small>';
+        }else{
+          sharedListEl.innerHTML = shownBahan.map(function(b){
+            var cnt = bahanUseCount[_normName(b.nama)] || 0;
+            var hb = (b.harga_beli !== null && b.harga_beli !== undefined && Number(b.harga_beli) > 0)
+              ? ' • ' + _fm(b.harga_beli) + (b.satuan ? '/' + _satuanLabel(b.satuan) : '')
+              : '';
+            var useTxt = cnt > 0 ? ' (' + _t('td_tree_dipakai_tpl', 'dipakai {n} Menu', { n: cnt }) + ')' : '';
+            var usedMenus = _getMenusUsingBahan(b.nama, b.id, allMenus, bahanById, bahanByName);
+            var actSharedIdx = _registerTreeAction({
+              jenis: 'bahan',
+              menuId: '',
+              draft: b.nama,
+              contextInfo: { type: 'bahan', nama: b.nama, menus: usedMenus },
             });
-            return '<button type="button" class="td-tree-branch td-tree-branch-inline" onclick="klikPohonKeTempel(' + actVarIdx + ')">'
-              + '<span>' + _esc(v.nama) + ' +' + _esc(_fm(v.tambah)) + '</span>'
+            return '<button type="button" class="td-tree-shared-btn" onclick="klikPohonKeTempel(' + actSharedIdx + ')">'
+              + '<span>' + _esc(b.nama) + _esc(hb) + _esc(useTxt) + '</span>'
               + editCueHtml + '</button>';
           }).join('');
-          varBlockHtml = '<div class="td-tree-static" style="color:#0f172a">├── ' + _esc(lblVar) + ':'
-            + '<div style="display:flex;flex-wrap:wrap;gap:4px;padding-left:14px;margin-top:2px">' + varBtns + '</div></div>';
-        }else{
-          varBlockHtml = '<div class="td-tree-static" style="color:#475569">├── ' + _esc(lblVar) + ': <span class="muted">' + _esc(lblNone) + '</span></div>';
         }
-
-        var rinc = _getTreeRincianForMenu(m);
-        var resNames = [];
-        var bahanLines = [];
-        rinc.forEach(function(r){
-          var bObj = (r.bahan_id && bahanById[r.bahan_id]) || bahanByName[_normName(r.nama_bahan || r.bahan_nama || r.nama || '')];
-          var bNama = bObj ? bObj.nama : String(r.nama_bahan || r.bahan_nama || r.nama || '').trim();
-          if(!bNama) return;
-          var bId = bObj ? bObj.id : (r.bahan_id || '');
-          var bSatCanon = _normSatuan((bObj && bObj.satuan) || r.satuan || r.satuan_bahan || '');
-          var hbNum = (bObj && bObj.harga_beli !== null && bObj.harga_beli !== undefined && Number(bObj.harga_beli) > 0)
-            ? Number(bObj.harga_beli)
-            : ((r.harga_beli !== null && r.harga_beli !== undefined && Number(r.harga_beli) > 0) ? Number(r.harga_beli) : 0);
-          resNames.push(bNama);
-          var hbVal = hbNum > 0
-            ? _fm(hbNum) + (bSatCanon ? '/' + _satuanLabel(bSatCanon) : '')
-            : lblNone;
-          var usedMenus = _getMenusUsingBahan(bNama, bId, allMenus, bahanById, bahanByName);
-          var actBhnIdx = _registerTreeAction({
-            jenis: 'bahan',
-            menuId: mid,
-            dapurId: mDid,
-            kategori: mKat,
-            draft: bNama,
-            contextInfo: { type: 'bahan', nama: bNama, menus: usedMenus },
-          });
-          var hbDraft = hbNum > 0
-            ? (bNama + ' - ' + _formatNumClean(hbNum) + (bSatCanon ? (' - ' + bSatCanon) : ''))
-            : (bNama + (bSatCanon ? (' - 0 - ' + bSatCanon) : ''));
-          var actHrgIdx = _registerTreeAction({
-            jenis: 'harga_modal',
-            menuId: mid,
-            dapurId: mDid,
-            kategori: mKat,
-            draft: hbDraft,
-            contextInfo: { type: 'harga_modal', nama: bNama, menus: usedMenus },
-          });
-          bahanLines.push(
-            '<button type="button" class="td-tree-branch td-tree-branch-sub" onclick="klikPohonKeTempel(' + actBhnIdx + ')">'
-            + '<span>└── ' + _esc(lblBhn) + ': <b>' + _esc(bNama) + '</b></span>'
-            + editCueHtml + '</button>'
-            + '<button type="button" class="td-tree-branch td-tree-branch-sub" style="padding-left:30px" onclick="klikPohonKeTempel(' + actHrgIdx + ')">'
-            + '<span>└── ' + _esc(lblHrg) + ': ' + _esc(hbVal) + '</span>'
-            + editCueHtml + '</button>'
-          );
-        });
-
-        var resBlockHtml = '';
-        if(resNames.length){
-          var actResIdx = _registerTreeAction({
-            jenis: 'resep',
-            menuId: mid,
-            dapurId: mDid,
-            kategori: mKat,
-            draft: _buildRecipeDraft(mNama, rinc, bahanById, bahanByName),
-            contextInfo: null,
-          });
-          resBlockHtml = '<button type="button" class="td-tree-branch" style="color:#0f172a" onclick="klikPohonKeTempel(' + actResIdx + ')">'
-            + '<span>└── ' + _esc(lblRes) + ': ' + _esc(resNames.join(', ')) + '</span>'
-            + editCueHtml + '</button>';
-        }else{
-          resBlockHtml = '<div class="td-tree-static" style="color:#475569">└── ' + _esc(lblRes) + ': <span class="muted">' + _esc(lblNone) + '</span></div>';
-        }
-
-        return '<div class="td-tree-card' + (isSel ? ' is-selected' : '') + '">'
-          + '<button type="button" class="td-tree-branch td-tree-branch-head" onclick="klikPohonKeTempel(' + actMenuIdx + ')">'
-          + '<span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">'
-          + '<b>' + _esc(mNama) + ' — ' + _esc(_fm(mHarga)) + '</b>'
-          + (isSel ? '<span class="tag siap" style="font-size:10px">' + _esc(lblSel) + '</span>' : '')
-          + '</span>'
-          + editCueHtml + '</button>'
-          + '<button type="button" class="td-tree-branch" style="color:#475569" onclick="klikPohonKeTempel(' + actKatIdx + ')">'
-          + '<span>├── ' + _esc(lblKat) + ': ' + _esc(mKat) + '</span>'
-          + editCueHtml + '</button>'
-          + varBlockHtml
-          + resBlockHtml
-          + bahanLines.join('')
-          + '</div>';
       }
+      _renderMoreBar(sharedMoreEl, remBahan, 'bahan');
+    }
 
-      var katMapRead = _getKatPerDapurMap();
-      var sectionsHtml = dapurList.map(function(dObj){
-        var did = String(dObj.id || '');
-        var dNama = String(dObj.nama || '').trim() || _t('td_dapur_utama_nama', 'Dapur Utama');
-        var dMenus = allMenus.filter(function(m){
-          var mDid = _resolveMenuDapurIdLocal(m, dapurList);
-          return mDid === did;
-        });
-
-        var actDapurIdx = _registerTreeAction({
-          jenis: 'menu',
-          menuId: '',
-          dapurId: did,
-          kategori: '',
-          draft: '',
-          contextInfo: null,
-        });
-
-        // Kategori terdaftar di dalam dapur ini + kategori dari menu yang tergabung di dapur ini
-        var katGroups = {};
-        var katOrder = [];
-        function ensureKatGroup(kRaw){
-          var kNama = String(kRaw || '').trim() || lblDefKat;
-          var kKey = _normName(kNama);
-          if(!katGroups[kKey]){
-            katGroups[kKey] = { nama: kNama, menus: [] };
-            katOrder.push(kKey);
-          }
-          return katGroups[kKey];
-        }
-        if(did && Array.isArray(katMapRead[did])){
-          katMapRead[did].forEach(ensureKatGroup);
-        }
-        dMenus.forEach(function(m){
-          var mKat = String(m.kategori || m.kat || '').trim() || lblDefKat;
-          ensureKatGroup(mKat).menus.push(m);
-        });
-
-        var katBlocksHtml = '';
-        if(!dMenus.length && !katOrder.length){
-          katBlocksHtml = '<div class="td-tree-static muted">' + _esc(lblDapurKosong) + '</div>';
+    function renderTablesContents(expanded, showBackBtn){
+      var tblTitleTxt = _t('td_tree_tables_title', 'Meja - Untuk Order, Tidak Masuk Pohon');
+      if(tblHdrEl){
+        var arrT = expanded ? '▾' : '›';
+        tblHdrEl.innerHTML = (showBackBtn
+          ? '<div class="td-tree-nav"><button type="button" class="btn-ghost td-tree-back-btn" onclick="kembaliLangkahPohon()">‹ ' + _esc(lblBack) + '</button><span class="td-tree-step-title">' + _esc(tblTitleTxt) + ' (' + allMejas.length + ')</span></div>'
+          : '<button type="button" class="td-tree-acc-head" aria-expanded="' + (expanded ? 'true' : 'false') + '" onclick="toggleLipatMejaPohon()">'
+            + '<span>' + arrT + ' ' + _esc(tblTitleTxt) + ' (' + allMejas.length + ')</span>'
+            + '<small class="muted">' + _esc(expanded ? _t('td_tree_tutup', 'Tutup') : _t('td_tree_buka', 'Buka')) + '</small>'
+            + '</button>');
+      }
+      if(tblBodyEl){
+        tblBodyEl.classList.toggle('hidden', !expanded);
+      }
+      if(!expanded){
+        if(tblListEl) tblListEl.innerHTML = '';
+        if(tblMoreEl) tblMoreEl.innerHTML = '';
+        return;
+      }
+      var filteredMejas = mejaQuery
+        ? allMejas.filter(function(mj){ return _normName(mj.n || mj.nama || '').indexOf(mejaQuery) >= 0; })
+        : allMejas;
+      var shownMejas = filteredMejas.slice(0, mejaLimit);
+      var remMejas = Math.max(0, filteredMejas.length - shownMejas.length);
+      if(tblListEl){
+        if(!allMejas.length){
+          tblListEl.innerHTML = '<small class="muted">' + _esc(_t('td_tree_tables_empty', 'Belum ada Meja.')) + '</small>';
+        }else if(!filteredMejas.length){
+          tblListEl.innerHTML = '<small class="muted">' + _esc(lblNoMatch) + '</small>';
         }else{
-          katBlocksHtml = katOrder.map(function(kKey){
-            var grp = katGroups[kKey];
-            var actKatHdrIdx = _registerTreeAction({
-              jenis: 'kategori',
+          var lblUsed = _t('td_tree_table_used', 'Dipakai');
+          var lblFree = _t('td_tree_table_free', 'Kosong');
+          tblListEl.innerHTML = shownMejas.map(function(mj){
+            var mNama = String(mj.n || mj.nama || '').trim();
+            var used = _isMejaUsed(mNama);
+            var bg = used ? '#fef3c7' : '#f0fdf4';
+            var fg = used ? '#92400e' : '#166534';
+            var actMejaIdx = _registerTreeAction({
+              jenis: 'meja',
               menuId: '',
-              dapurId: did,
-              kategori: grp.nama,
-              draft: grp.nama,
+              draft: mNama,
               contextInfo: null,
             });
-            var cards = [];
-            for(var mi = 0; mi < grp.menus.length; mi++){
-              if(isCompact && renderedMenuCount >= TREE_LIMIT) break;
-              renderedMenuCount++;
-              cards.push(buildMenuCardHtml(grp.menus[mi], dObj, grp.nama));
-            }
-            if(!cards.length && grp.menus.length > 0 && isCompact && renderedMenuCount >= TREE_LIMIT){
-              return '';
-            }
-            return '<div style="margin:4px 0 6px;padding-left:6px;border-left:2px solid #cbd5e1">'
-              + '<button type="button" class="td-tree-branch" style="font-weight:700;color:#334155" onclick="klikPohonKeTempel(' + actKatHdrIdx + ')">'
-              + '<span>├── ' + _esc(lblKat) + ': ' + _esc(grp.nama) + ' (' + grp.menus.length + ')</span>'
-              + editCueHtml + '</button>'
-              + (cards.length ? '<div class="td-tree-grid" style="margin-top:4px">' + cards.join('') + '</div>' : '<div class="td-tree-static muted" style="padding-left:14px">' + _esc(lblNone) + '</div>')
-              + '</div>';
-          }).filter(Boolean).join('');
-          if(!dMenus.length && katBlocksHtml){
-            katBlocksHtml += '<div class="td-tree-static muted">' + _esc(lblDapurKosong) + '</div>';
+            return '<button type="button" class="td-tree-table-btn" style="background:' + bg + ';color:' + fg + '" onclick="klikPohonKeTempel(' + actMejaIdx + ')">'
+              + '<span>' + _esc(mNama) + ' • ' + _esc(used ? lblUsed : lblFree) + '</span>'
+              + editCueHtml + '</button>';
+          }).join('');
+        }
+      }
+      _renderMoreBar(tblMoreEl, remMejas, 'meja');
+    }
+
+    if(isHp){
+      // === HP (<720px): Drill-down 1 langkah 1 layar ===
+      var step = _resolveEffectiveHpStep(buckets, allMenus);
+      if(step === 'meja'){
+        if(treeSecEl) treeSecEl.classList.add('hidden');
+        if(tblBoxEl) tblBoxEl.classList.remove('hidden');
+        if(sharedEl) sharedEl.classList.add('hidden');
+        if(listEl) listEl.innerHTML = '';
+        if(moreEl) moreEl.innerHTML = '';
+        if(searchMenuWrap) searchMenuWrap.classList.add('hidden');
+        if(navEl) navEl.classList.add('hidden');
+        renderTablesContents(true, true);
+      }else if(step === 'bahan'){
+        if(treeSecEl) treeSecEl.classList.remove('hidden');
+        if(tblBoxEl) tblBoxEl.classList.add('hidden');
+        if(listEl){ listEl.classList.add('hidden'); listEl.innerHTML = ''; }
+        if(moreEl) moreEl.innerHTML = '';
+        if(searchMenuWrap) searchMenuWrap.classList.add('hidden');
+        if(navEl){
+          navEl.classList.remove('hidden');
+          navEl.innerHTML = '<button type="button" class="btn-ghost td-tree-back-btn" onclick="kembaliLangkahPohon()">‹ ' + _esc(lblBack) + '</button>'
+            + '<span class="td-tree-step-title">' + _esc(_t('td_tree_shared_lbl', 'Daftar Bahan (1 kali)')) + ' (' + allBahan.length + ')</span>';
+        }
+        if(sharedEl) sharedEl.classList.remove('hidden');
+        renderSharedBahanContents(true);
+      }else{
+        if(treeSecEl) treeSecEl.classList.remove('hidden');
+        if(tblBoxEl) tblBoxEl.classList.add('hidden');
+        if(sharedEl) sharedEl.classList.add('hidden');
+        if(listEl) listEl.classList.remove('hidden');
+        renderSharedBahanContents(false);
+        renderTablesContents(false, false);
+
+        if(!allMenus.length && !allDapurs.length){
+          if(navEl) navEl.classList.add('hidden');
+          if(searchMenuWrap) searchMenuWrap.classList.add('hidden');
+          listEl.innerHTML = '<p class="muted" style="margin:0;font-size:12px">'
+            + _esc(_t('td_tree_empty', 'Belum ada Menu. Tempel Menu di bawah dulu.')) + '</p>';
+          if(moreEl) moreEl.innerHTML = '';
+        }else if(step === 'dapur'){
+          if(searchMenuWrap) searchMenuWrap.classList.add('hidden');
+          if(navEl){
+            navEl.classList.remove('hidden');
+            navEl.innerHTML = '<span class="td-tree-step-title">' + _esc(_t('td_tree_step_dapur', 'Pilih Dapur')) + ' (' + buckets.length + ')</span>';
           }
-        }
-
-        return '<div style="grid-column:1 / -1;border:1px solid var(--line-soft);border-radius:10px;padding:8px;background:#fff;margin-bottom:6px">'
-          + '<button type="button" class="td-tree-branch td-tree-branch-head" style="background:#f1f5f9" onclick="klikPohonKeTempel(' + actDapurIdx + ')">'
-          + '<span><b>' + _esc(lblDapur) + ': ' + _esc(dNama) + '</b> <small class="muted">(' + dMenus.length + ')</small></span>'
-          + editCueHtml + '</button>'
-          + katBlocksHtml
-          + '</div>';
-      }).join('');
-
-      listEl.innerHTML = sectionsHtml;
-
-      if(moreEl){
-        if(isCompact && hiddenCnt > 0){
-          moreEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:6px;border-top:1px solid var(--line-soft)">'
-            + '<small class="muted" style="font-weight:700">' + _esc(_t('td_tree_more_tpl', 'dan {n} Menu lagi', { n: hiddenCnt })) + '</small>'
-            + '<button type="button" class="btn-ghost" id="tdTreeBtnLihatSemua" style="min-height:28px;padding:3px 10px;font-size:12px" onclick="tampilkanSemuaPohonTempel()">'
-            + _esc(_t('td_btn_lihat_semua', 'Lihat semua'))
-            + '</button></div>';
-        }else{
-          moreEl.innerHTML = '';
+          listEl.innerHTML = buckets.map(function(b){
+            var actDIdx = _registerTreeAction({
+              jenis: 'menu',
+              menuId: '',
+              dapurId: b.id,
+              kategori: '',
+              draft: '',
+              contextInfo: null,
+            });
+            var didJs = _esc(b.id).replace(/'/g, '&#39;');
+            return '<div class="td-tree-card" style="grid-column:1 / -1">'
+              + '<div class="td-tree-row">'
+              + '<button type="button" class="td-tree-row-main" onclick="bukaLangkahDapurPohon(\'' + didJs + '\')">'
+              + '<span>› <b>' + _esc(b.nama) + '</b> <small class="muted">(' + b.menus.length + ')</small></span>'
+              + '</button>'
+              + '<button type="button" class="td-tree-edit-cue" onclick="if(event&&event.stopPropagation)event.stopPropagation();klikPohonKeTempel(' + actDIdx + ')">' + _esc(lblEdit) + '</button>'
+              + '</div></div>';
+          }).join('');
+          if(moreEl) moreEl.innerHTML = '';
+        }else if(step === 'kategori'){
+          var activeB = buckets.find(function(b){ return b.id === _treeState.drillDapurId; }) || buckets[0];
+          if(activeB) _treeState.drillDapurId = activeB.id;
+          if(searchMenuWrap) searchMenuWrap.classList.add('hidden');
+          var showBackKat = buckets.length > 1;
+          if(navEl){
+            navEl.classList.remove('hidden');
+            navEl.innerHTML = (showBackKat ? '<button type="button" class="btn-ghost td-tree-back-btn" onclick="kembaliLangkahPohon()">‹ ' + _esc(lblBack) + '</button>' : '')
+              + '<span class="td-tree-step-title">' + _esc(activeB ? activeB.nama : '') + ' • ' + _esc(_t('td_tree_step_kategori', 'Pilih Kategori')) + '</span>';
+          }
+          if(!activeB || !activeB.katOrder.length){
+            listEl.innerHTML = '<div class="td-tree-static muted">' + _esc(lblDapurKosong) + '</div>';
+          }else{
+            listEl.innerHTML = activeB.katOrder.map(function(kKey){
+              var grp = activeB.katGroups[kKey];
+              var actKIdx = _registerTreeAction({
+                jenis: 'kategori',
+                menuId: '',
+                dapurId: activeB.id,
+                kategori: grp.nama,
+                draft: grp.nama,
+                contextInfo: null,
+              });
+              var didJs = _esc(activeB.id).replace(/'/g, '&#39;');
+              var kJs = _esc(grp.nama).replace(/'/g, '&#39;');
+              return '<div class="td-tree-card" style="grid-column:1 / -1">'
+                + '<div class="td-tree-row">'
+                + '<button type="button" class="td-tree-row-main" onclick="bukaLangkahKategoriPohon(\'' + didJs + '\',\'' + kJs + '\')">'
+                + '<span>› <b>' + _esc(grp.nama) + '</b> <small class="muted">(' + grp.menus.length + ')</small></span>'
+                + '</button>'
+                + '<button type="button" class="td-tree-edit-cue" onclick="if(event&&event.stopPropagation)event.stopPropagation();klikPohonKeTempel(' + actKIdx + ')">' + _esc(lblEdit) + '</button>'
+                + '</div></div>';
+            }).join('');
+          }
+          if(moreEl) moreEl.innerHTML = '';
+        }else if(step === 'menu'){
+          var activeBM = buckets.find(function(b){ return b.id === _treeState.drillDapurId; }) || buckets[0];
+          if(activeBM) _treeState.drillDapurId = activeBM.id;
+          var targetKatKey = _normName(_treeState.drillKategori);
+          var activeGrp = (activeBM && targetKatKey && activeBM.katGroups[targetKatKey]) ? activeBM.katGroups[targetKatKey] : null;
+          var katMenus = activeGrp ? activeGrp.menus : (activeBM ? activeBM.menus : allMenus);
+          var filteredHpMenus = menuQuery
+            ? katMenus.filter(function(m){ return _normName(m.n || m.nama || '').indexOf(menuQuery) >= 0; })
+            : katMenus;
+          var shownHpMenus = filteredHpMenus.slice(0, menuLimit);
+          var remHpMenus = Math.max(0, filteredHpMenus.length - shownHpMenus.length);
+          var canBackFromMenu = (buckets.length > 1) || (activeBM && activeBM.katOrder.length > 1);
+          if(navEl){
+            navEl.classList.remove('hidden');
+            var crumb = (activeBM ? activeBM.nama : '') + (activeGrp ? (' • ' + activeGrp.nama) : '');
+            navEl.innerHTML = (canBackFromMenu ? '<button type="button" class="btn-ghost td-tree-back-btn" onclick="kembaliLangkahPohon()">‹ ' + _esc(lblBack) + '</button>' : '')
+              + '<span class="td-tree-step-title">' + _esc(crumb) + ' (' + katMenus.length + ')</span>';
+          }
+          if(searchMenuWrap) searchMenuWrap.classList.remove('hidden');
+          if(!filteredHpMenus.length){
+            listEl.innerHTML = '<div class="td-tree-static muted">' + _esc(katMenus.length ? lblNoMatch : lblDapurKosong) + '</div>';
+          }else{
+            var dObjM = activeBM ? { id: activeBM.id, nama: activeBM.nama } : dapurList[0];
+            listEl.innerHTML = shownHpMenus.map(function(m){
+              var mKat = String(m.kategori || m.kat || '').trim() || (activeGrp ? activeGrp.nama : lblDefKat);
+              return _buildMenuCardHtml(m, dObjM, mKat, ctx, false, true);
+            }).join('');
+          }
+          _renderMoreBar(moreEl, remHpMenus, 'menu');
+        }else if(step === 'detail'){
+          if(searchMenuWrap) searchMenuWrap.classList.add('hidden');
+          var targetM = allMenus.find(function(m){ return String(m.id || '') === _treeState.drillMenuId; });
+          if(!targetM){
+            _treeState.hpStep = 'menu';
+            _renderTree(opts);
+            return;
+          }
+          var mDidDet = _resolveMenuDapurIdLocal(targetM, dapurList);
+          var detBucket = buckets.find(function(b){ return b.id === mDidDet; }) || buckets[0];
+          var detKat = String(targetM.kategori || targetM.kat || '').trim() || lblDefKat;
+          if(navEl){
+            navEl.classList.remove('hidden');
+            navEl.innerHTML = '<button type="button" class="btn-ghost td-tree-back-btn" onclick="kembaliLangkahPohon()">‹ ' + _esc(lblBack) + '</button>'
+              + '<span class="td-tree-step-title">' + _esc(String(targetM.n || targetM.nama || '').trim()) + '</span>';
+          }
+          var dObjDet = detBucket ? { id: detBucket.id, nama: detBucket.nama } : dapurList[0];
+          listEl.innerHTML = _buildMenuCardHtml(targetM, dObjDet, detKat, ctx, true, true);
+          if(moreEl) moreEl.innerHTML = '';
         }
       }
-    }
+    }else{
+      // === Laptop (>=720px): Tampilan 2 kolom lebar tetap nyaman, terlipat & batas 10 ===
+      if(treeSecEl) treeSecEl.classList.remove('hidden');
+      if(tblBoxEl) tblBoxEl.classList.remove('hidden');
+      if(sharedEl) sharedEl.classList.remove('hidden');
+      if(listEl) listEl.classList.remove('hidden');
+      if(navEl) navEl.classList.add('hidden');
 
-    if(sharedEl){
-      if(allBahan.length){
-        var bChips = allBahan.map(function(b){
-          var cnt = bahanUseCount[_normName(b.nama)] || 0;
-          var hb = (b.harga_beli !== null && b.harga_beli !== undefined && Number(b.harga_beli) > 0)
-            ? ' • ' + _fm(b.harga_beli) + (b.satuan ? '/' + _satuanLabel(b.satuan) : '')
-            : '';
-          var useTxt = cnt > 0 ? ' (' + _t('td_tree_dipakai_tpl', 'dipakai {n} Menu', { n: cnt }) + ')' : '';
-          var usedMenus = _getMenusUsingBahan(b.nama, b.id, allMenus, bahanById, bahanByName);
-          var actSharedIdx = _registerTreeAction({
-            jenis: 'bahan',
-            menuId: '',
-            draft: b.nama,
-            contextInfo: { type: 'bahan', nama: b.nama, menus: usedMenus },
-          });
-          return '<button type="button" class="td-tree-shared-btn" onclick="klikPohonKeTempel(' + actSharedIdx + ')">'
-            + '<span>' + _esc(b.nama) + _esc(hb) + _esc(useTxt) + '</span>'
-            + editCueHtml + '</button>';
-        }).join(' ');
-        sharedEl.innerHTML = '<div style="padding-top:6px;border-top:1px solid var(--line-soft)">'
-          + '<small class="muted" style="display:block;font-weight:700;margin-bottom:4px">'
-          + _esc(_t('td_tree_shared_lbl', 'Daftar Bahan (1 kali)')) + ' (' + allBahan.length + ')</small>'
-          + '<div style="display:flex;gap:5px;flex-wrap:wrap">' + bChips + '</div></div>';
+      if(!allMenus.length && !allDapurs.length){
+        if(searchMenuWrap) searchMenuWrap.classList.add('hidden');
+        listEl.innerHTML = '<p class="muted" style="margin:0;font-size:12px">'
+          + _esc(_t('td_tree_empty', 'Belum ada Menu. Tempel Menu di bawah dulu.')) + '</p>';
+        if(moreEl) moreEl.innerHTML = '';
       }else{
-        sharedEl.innerHTML = '';
-      }
-    }
-
-    if(tblListEl){
-      var allMejas = _getDedupedTreeMejas();
-      if(!allMejas.length){
-        tblListEl.innerHTML = '<small class="muted">' + _esc(_t('td_tree_tables_empty', 'Belum ada Meja.')) + '</small>';
-      }else{
-        var lblUsed = _t('td_tree_table_used', 'Dipakai');
-        var lblFree = _t('td_tree_table_free', 'Kosong');
-        tblListEl.innerHTML = allMejas.map(function(mj){
-          var mNama = String(mj.n || mj.nama || '').trim();
-          var used = _isMejaUsed(mNama);
-          var bg = used ? '#fef3c7' : '#f0fdf4';
-          var fg = used ? '#92400e' : '#166534';
-          var actMejaIdx = _registerTreeAction({
-            jenis: 'meja',
+        if(searchMenuWrap) searchMenuWrap.classList.remove('hidden');
+        var totalMatching = 0;
+        var renderedMenuCount = 0;
+        var hasOpenDapur = Object.keys(_treeState.openDapurs || {}).some(function(k){ return _treeState.openDapurs[k]; });
+        var sectionsHtml = buckets.map(function(b){
+          var dKey = b.id || ('empty:' + _normName(b.nama));
+          var isDapurOpen = Boolean(menuQuery) || (buckets.length <= 1) || Boolean(_treeState.openDapurs && _treeState.openDapurs[dKey]);
+          if(!hasOpenDapur && buckets.length <= 1) isDapurOpen = true;
+          var actDapurIdx = _registerTreeAction({
+            jenis: 'menu',
             menuId: '',
-            draft: mNama,
+            dapurId: b.id,
+            kategori: '',
+            draft: '',
             contextInfo: null,
           });
-          return '<button type="button" class="td-tree-table-btn" style="background:' + bg + ';color:' + fg + '" onclick="klikPohonKeTempel(' + actMejaIdx + ')">'
-            + '<span>' + _esc(mNama) + ' • ' + _esc(used ? lblUsed : lblFree) + '</span>'
-            + editCueHtml + '</button>';
-        }).join('');
+          var dKeyJs = _esc(dKey).replace(/'/g, '&#39;');
+          var dObj = { id: b.id, nama: b.nama };
+          var katBlocksHtml = '';
+          if(isDapurOpen){
+            if(!b.menus.length && !b.katOrder.length){
+              katBlocksHtml = '<div class="td-tree-static muted">' + _esc(lblDapurKosong) + '</div>';
+            }else{
+              katBlocksHtml = b.katOrder.map(function(kKey){
+                var grp = b.katGroups[kKey];
+                var grpMenus = menuQuery
+                  ? grp.menus.filter(function(m){ return _normName(m.n || m.nama || '').indexOf(menuQuery) >= 0; })
+                  : grp.menus;
+                if(menuQuery && !grpMenus.length) return '';
+                totalMatching += grpMenus.length;
+                var katFoldKey = dKey + '::' + kKey;
+                var isKatOpen = Boolean(menuQuery) || b.katOrder.length <= 1 || (_treeState.openKategoris && _treeState.openKategoris[katFoldKey] !== false && Object.keys(_treeState.openKategoris).length > 0 ? Boolean(_treeState.openKategoris[katFoldKey]) : true);
+                if(!menuQuery && b.katOrder.length > 1 && _treeState.openKategoris && _treeState.openKategoris[katFoldKey] === false){
+                  isKatOpen = false;
+                }
+                var actKatHdrIdx = _registerTreeAction({
+                  jenis: 'kategori',
+                  menuId: '',
+                  dapurId: b.id,
+                  kategori: grp.nama,
+                  draft: grp.nama,
+                  contextInfo: null,
+                });
+                var kfJs = _esc(katFoldKey).replace(/'/g, '&#39;');
+                var cards = [];
+                if(isKatOpen){
+                  for(var mi = 0; mi < grpMenus.length; mi++){
+                    if(renderedMenuCount >= menuLimit) break;
+                    renderedMenuCount++;
+                    cards.push(_buildMenuCardHtml(grpMenus[mi], dObj, grp.nama, ctx, false, false));
+                  }
+                  if(!cards.length && grpMenus.length > 0 && renderedMenuCount >= menuLimit){
+                    return '';
+                  }
+                }
+                return '<div style="margin:4px 0 6px;padding-left:6px;border-left:2px solid #cbd5e1">'
+                  + '<div class="td-tree-row" style="min-height:30px">'
+                  + '<button type="button" class="td-tree-fold-btn" style="width:24px;height:24px;font-size:12px" onclick="toggleLipatKategoriPohon(\'' + kfJs + '\')">' + (isKatOpen ? '▾' : '›') + '</button>'
+                  + '<button type="button" class="td-tree-row-main" style="font-weight:700;color:#334155;font-size:12px" onclick="toggleLipatKategoriPohon(\'' + kfJs + '\')">'
+                  + '<span>' + _esc(lblKat) + ': ' + _esc(grp.nama) + ' (' + grp.menus.length + ')</span></button>'
+                  + '<button type="button" class="td-tree-edit-cue" onclick="if(event&&event.stopPropagation)event.stopPropagation();klikPohonKeTempel(' + actKatHdrIdx + ')">' + _esc(lblEdit) + '</button>'
+                  + '</div>'
+                  + (isKatOpen ? (cards.length ? '<div class="td-tree-grid" style="margin-top:4px">' + cards.join('') + '</div>' : '<div class="td-tree-static muted" style="padding-left:14px">' + _esc(ctx.lblNone) + '</div>') : '')
+                  + '</div>';
+              }).filter(Boolean).join('');
+              if(!katBlocksHtml && menuQuery){
+                katBlocksHtml = '';
+              }else if(!b.menus.length && katBlocksHtml){
+                katBlocksHtml += '<div class="td-tree-static muted">' + _esc(lblDapurKosong) + '</div>';
+              }
+            }
+          }
+          if(menuQuery && !katBlocksHtml) return '';
+          return '<div style="grid-column:1 / -1;border:1px solid var(--line-soft);border-radius:10px;padding:7px 8px;background:#fff;margin-bottom:4px">'
+            + '<div class="td-tree-row" style="background:#f1f5f9;border-radius:6px;padding:2px 4px">'
+            + '<button type="button" class="td-tree-fold-btn" style="width:26px;height:26px" onclick="toggleLipatDapurPohon(\'' + dKeyJs + '\')">' + (isDapurOpen ? '▾' : '›') + '</button>'
+            + '<button type="button" class="td-tree-row-main" onclick="toggleLipatDapurPohon(\'' + dKeyJs + '\')">'
+            + '<span><b>' + _esc(lblDapur) + ': ' + _esc(b.nama) + '</b> <small class="muted">(' + b.menus.length + ')</small></span></button>'
+            + '<button type="button" class="td-tree-edit-cue" onclick="if(event&&event.stopPropagation)event.stopPropagation();klikPohonKeTempel(' + actDapurIdx + ')">' + _esc(lblEdit) + '</button>'
+            + '</div>'
+            + katBlocksHtml
+            + '</div>';
+        }).filter(Boolean).join('');
+        listEl.innerHTML = sectionsHtml || ('<div class="td-tree-static muted">' + _esc(lblNoMatch) + '</div>');
+        var remLaptop = Math.max(0, totalMatching - renderedMenuCount);
+        _renderMoreBar(moreEl, remLaptop, 'menu');
       }
+
+      renderSharedBahanContents(Boolean(_treeState.openSharedBahan));
+      renderTablesContents(Boolean(_treeState.openTables), false);
     }
+
     _syncUnsavedGuardUI();
     _syncTreeContextInfo();
+  }
+
+  function toggleLipatDapurPohon(dKey){
+    var key = String(dKey || '');
+    var wasOpen = Boolean(_treeState.openDapurs && _treeState.openDapurs[key]);
+    _treeState.openDapurs = wasOpen ? {} : {};
+    if(!wasOpen) _treeState.openDapurs[key] = true;
+    _renderTree();
+  }
+
+  function toggleLipatKategoriPohon(katFoldKey){
+    var key = String(katFoldKey || '');
+    if(!_treeState.openKategoris) _treeState.openKategoris = {};
+    var cur = (_treeState.openKategoris[key] === false) ? false : true;
+    _treeState.openKategoris[key] = !cur;
+    _renderTree();
+  }
+
+  function toggleLipatMenuPohon(menuId){
+    var id = String(menuId || '');
+    var nextOpen = (_treeState.openMenuId === id) ? '' : id;
+    _treeState.openMenuId = nextOpen;
+    _treeState.selectedMenuId = nextOpen;
+    _renderTree();
+    if(nextOpen){
+      _loadSingleMenuRecipe(nextOpen, false);
+    }
+  }
+
+  function toggleLipatBahanPohon(){
+    _treeState.openSharedBahan = !_treeState.openSharedBahan;
+    _renderTree();
+  }
+
+  function toggleLipatMejaPohon(){
+    _treeState.openTables = !_treeState.openTables;
+    _renderTree();
+  }
+
+  function bukaLangkahDapurPohon(dapurId){
+    var did = String(dapurId || '');
+    _treeState.drillDapurId = did;
+    _treeState.drillKategori = '';
+    _treeState.drillMenuId = '';
+    _treeState.openMenuId = '';
+    _treeState.searchMenu = '';
+    _treeState.menuLimit = 10;
+    var allDapurs = _getDedupedTreeDapurs();
+    var dapurList = allDapurs.length ? allDapurs : [{ id: '', nama: _t('td_dapur_utama_nama', 'Dapur Utama') }];
+    var buckets = _buildDapurTreeBuckets(dapurList, _getDedupedTreeMenus(), _getKatPerDapurMap(), _t('td_tree_kat_makanan', 'Makanan'));
+    var found = buckets.find(function(b){ return b.id === did; });
+    if(found && found.katOrder.length <= 1){
+      _treeState.drillKategori = found.katOrder[0] ? found.katGroups[found.katOrder[0]].nama : '';
+      _treeState.hpStep = 'menu';
+    }else{
+      _treeState.hpStep = 'kategori';
+    }
+    _renderTree();
+  }
+
+  function bukaLangkahKategoriPohon(dapurId, katNama){
+    _treeState.drillDapurId = String(dapurId || '');
+    _treeState.drillKategori = String(katNama || '');
+    _treeState.drillMenuId = '';
+    _treeState.openMenuId = '';
+    _treeState.searchMenu = '';
+    _treeState.menuLimit = 10;
+    _treeState.hpStep = 'menu';
+    _renderTree();
+  }
+
+  function bukaLangkahMenuPohon(menuId){
+    var id = String(menuId || '');
+    _treeState.drillMenuId = id;
+    _treeState.selectedMenuId = id;
+    _treeState.openMenuId = id;
+    _treeState.hpStep = 'detail';
+    _renderTree();
+    if(id){
+      _loadSingleMenuRecipe(id, false);
+    }
+  }
+
+  function kembaliLangkahPohon(){
+    var allDapurs = _getDedupedTreeDapurs();
+    var dapurList = allDapurs.length ? allDapurs : [{ id: '', nama: _t('td_dapur_utama_nama', 'Dapur Utama') }];
+    var buckets = _buildDapurTreeBuckets(dapurList, _getDedupedTreeMenus(), _getKatPerDapurMap(), _t('td_tree_kat_makanan', 'Makanan'));
+    var step = _treeState.hpStep;
+    if(step === 'detail'){
+      _treeState.drillMenuId = '';
+      _treeState.hpStep = 'menu';
+    }else if(step === 'menu'){
+      var activeB = buckets.find(function(b){ return b.id === _treeState.drillDapurId; }) || buckets[0];
+      if(activeB && activeB.katOrder.length > 1){
+        _treeState.hpStep = 'kategori';
+      }else if(buckets.length > 1){
+        _treeState.hpStep = 'dapur';
+      }
+    }else if(step === 'kategori'){
+      if(buckets.length > 1){
+        _treeState.hpStep = 'dapur';
+      }
+    }else if(step === 'bahan' || step === 'meja'){
+      if(buckets.length > 1){
+        _treeState.hpStep = 'dapur';
+      }else{
+        var only = buckets[0];
+        if(only && only.katOrder.length > 1){
+          _treeState.drillDapurId = only.id;
+          _treeState.hpStep = 'kategori';
+        }else{
+          _treeState.drillDapurId = only ? only.id : '';
+          _treeState.drillKategori = (only && only.katOrder[0]) ? only.katGroups[only.katOrder[0]].nama : '';
+          _treeState.hpStep = 'menu';
+        }
+      }
+    }
+    _renderTree();
+  }
+
+  function cariPohonTempel(kind, query){
+    var q = String(query || '');
+    if(kind === 'bahan'){
+      _treeState.searchBahan = q;
+      _treeState.bahanLimit = 10;
+    }else if(kind === 'meja'){
+      _treeState.searchMeja = q;
+      _treeState.mejaLimit = 10;
+    }else{
+      _treeState.searchMenu = q;
+      _treeState.menuLimit = 10;
+    }
+    _renderTree({ skipSearchInputSync: true });
+  }
+
+  function lihatLagiPohonTempel(kind){
+    if(kind === 'bahan'){
+      _treeState.bahanLimit = (Number(_treeState.bahanLimit) || 10) + 10;
+    }else if(kind === 'meja'){
+      _treeState.mejaLimit = (Number(_treeState.mejaLimit) || 10) + 10;
+    }else{
+      _treeState.menuLimit = (Number(_treeState.menuLimit) || 10) + 10;
+    }
+    _renderTree();
   }
 
   async function _applyQuickClickTarget(target, discardPrev){
@@ -3606,6 +4180,9 @@
     if(target.kategori !== undefined && target.kategori !== ''){
       _treeState.targetKategori = String(target.kategori);
     }
+    if(_isHpViewport()){
+      _treeState.hpMode = 'input';
+    }
     await pilihJenisTempelDaftar(target.jenis);
     if(ta) ta.value = target.draft;
     if(_state.drafts) _state.drafts[target.jenis] = target.draft;
@@ -3614,6 +4191,7 @@
     _state.previewed = false;
     _state.showAllPreview = false;
     updateLineCountTempelDaftar();
+    _syncHpModeUI();
     _syncMenuTargetControls();
     _renderTree();
     _syncTreeContextInfo();
@@ -3673,12 +4251,37 @@
     }
   }
 
+  async function _loadSingleMenuRecipe(menuId, force){
+    var kode = _kode();
+    var mid = String(menuId || '').trim();
+    if(!kode || !mid || typeof apiPost !== 'function') return;
+    if(!force && Array.isArray(_treeState.rincianByMenu[mid])) return;
+    if(_treeState.loadingIds[mid]) return;
+    _treeState.loadingIds[mid] = true;
+    var changed = false;
+    try{
+      var res = await apiPost('/api/rincian/list', { kode_warung: kode, menu_id: mid });
+      if(res && Array.isArray(res.rows)){
+        _treeState.rincianByMenu[mid] = res.rows;
+        changed = true;
+      }
+    }catch(_){}
+    delete _treeState.loadingIds[mid];
+    if(changed) _renderTree();
+  }
+
   async function _loadVisibleTreeRecipes(force){
     var kode = _kode();
     if(!kode || typeof apiPost !== 'function') return;
+    var openId = String(_treeState.drillMenuId || _treeState.openMenuId || '').trim();
+    if(openId){
+      await _loadSingleMenuRecipe(openId, force);
+      return;
+    }
+    // Muat maksimal 10 menu pertama secara bertahap (batch 3), tidak pernah 200 request paralel sekaligus
     var allMenus = _getDedupedTreeMenus();
-    var target = _treeState.showAll ? allMenus : allMenus.slice(0, 10);
-    var toFetch = target.filter(function(m){
+    var maxVisible = Math.min(10, allMenus.length);
+    var toFetch = allMenus.slice(0, maxVisible).filter(function(m){
       var mid = m && m.id;
       if(!mid) return false;
       if(!force && Array.isArray(_treeState.rincianByMenu[mid])) return false;
@@ -3687,17 +4290,20 @@
     });
     if(!toFetch.length) return;
     var changed = false;
-    await Promise.all(toFetch.map(async function(m){
-      _treeState.loadingIds[m.id] = true;
-      try{
-        var res = await apiPost('/api/rincian/list', { kode_warung: kode, menu_id: m.id });
-        if(res && Array.isArray(res.rows)){
-          _treeState.rincianByMenu[m.id] = res.rows;
-          changed = true;
-        }
-      }catch(_){}
-      delete _treeState.loadingIds[m.id];
-    }));
+    for(var i = 0; i < toFetch.length; i += 3){
+      var chunk = toFetch.slice(i, i + 3);
+      await Promise.all(chunk.map(async function(m){
+        _treeState.loadingIds[m.id] = true;
+        try{
+          var res = await apiPost('/api/rincian/list', { kode_warung: kode, menu_id: m.id });
+          if(res && Array.isArray(res.rows)){
+            _treeState.rincianByMenu[m.id] = res.rows;
+            changed = true;
+          }
+        }catch(_){}
+        delete _treeState.loadingIds[m.id];
+      }));
+    }
     if(changed) _renderTree();
   }
 
@@ -3708,14 +4314,13 @@
   }
 
   function tampilkanSemuaPohonTempel(){
-    _treeState.showAll = true;
-    _renderTree();
-    _loadVisibleTreeRecipes(false);
+    lihatLagiPohonTempel('menu');
   }
 
   function refreshBahasaTempelDaftar(){
     _renderTabs();
     _renderMetaText();
+    _syncHpModeUI();
     _syncMenuTargetControls();
     _renderTree();
     _syncUnsavedGuardUI();
@@ -3737,6 +4342,19 @@
     _renderPreviewNota();
     _renderMetaOpname();
     _renderPreviewOpname();
+  }
+
+  var _lastIsHpBreakpoint = null;
+  function _bindTreeResizeWatcher(){
+    if(typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+    _lastIsHpBreakpoint = _isHpViewport();
+    window.addEventListener('resize', function(){
+      var nowHp = _isHpViewport();
+      if(nowHp !== _lastIsHpBreakpoint){
+        _lastIsHpBreakpoint = nowHp;
+        _renderTree();
+      }
+    });
   }
 
   if(typeof window !== 'undefined'){
@@ -3776,6 +4394,18 @@
     window.ubahTargetDapurTempelDaftar = ubahTargetDapurTempelDaftar;
     window.ubahTargetKategoriTempelDaftar = ubahTargetKategoriTempelDaftar;
     window.syncTargetDapurTempelDaftar = _syncMenuTargetControls;
+    window.setModeHpTempelDaftar = setModeHpTempelDaftar;
+    window.toggleLipatDapurPohon = toggleLipatDapurPohon;
+    window.toggleLipatKategoriPohon = toggleLipatKategoriPohon;
+    window.toggleLipatMenuPohon = toggleLipatMenuPohon;
+    window.toggleLipatBahanPohon = toggleLipatBahanPohon;
+    window.toggleLipatMejaPohon = toggleLipatMejaPohon;
+    window.bukaLangkahDapurPohon = bukaLangkahDapurPohon;
+    window.bukaLangkahKategoriPohon = bukaLangkahKategoriPohon;
+    window.bukaLangkahMenuPohon = bukaLangkahMenuPohon;
+    window.kembaliLangkahPohon = kembaliLangkahPohon;
+    window.cariPohonTempel = cariPohonTempel;
+    window.lihatLagiPohonTempel = lihatLagiPohonTempel;
     // Ekspor helper parser untuk uji otomatis
     window._tdParsers = {
       parseHargaTempel: parseHargaTempel,
@@ -3792,9 +4422,13 @@
     };
     if(typeof document !== 'undefined'){
       if(document.readyState === 'loading' && typeof document.addEventListener === 'function'){
-        document.addEventListener('DOMContentLoaded', _bindPasteAutoFormat);
+        document.addEventListener('DOMContentLoaded', function(){
+          _bindPasteAutoFormat();
+          _bindTreeResizeWatcher();
+        });
       }else{
         _bindPasteAutoFormat();
+        _bindTreeResizeWatcher();
       }
     }
   }

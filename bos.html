@@ -3523,100 +3523,178 @@ function terjemahBos(){
     if(typeof window.refreshBahasaPanduanPeran === 'function') window.refreshBahasaPanduanPeran();
   }catch(e){}
 }
-window.kmMuatSetelahBahasa(['bos.js?v=14.6', 'bos-tempel.js?v=1.0', 'panduan-peran.js?v=1.0'], function(){
+window.kmMuatSetelahBahasa(['bos.js?v=14.6', 'bos-tempel.js?v=2.0', 'panduan-peran.js?v=1.0'], function(){
   tampilMataUangBos();
   terjemahBos();
 });
 </script>
 <div id="modalTempelDaftarBos" class="modal modal-sheet no-print" role="dialog" aria-modal="true" onclick="if(event.target===this)tutupModalTempelDaftar()">
-  <div class="modal-box" style="max-width:760px;max-height:92vh;overflow-y:auto;text-align:left">
+  <div class="modal-box" style="max-width:760px;max-height:92vh;overflow-y:auto;text-align:left;padding-top:12px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
       <h2 id="tdModalTitle" style="margin:0;font-size:18px" data-i18n="td_modal_judul">Tempel Daftar</h2>
       <button type="button" class="btn-ghost bos-btn-32" id="tdBtnTutup" style="padding:4px 10px" onclick="tutupModalTempelDaftar()" data-i18n="td_btn_tutup">Tutup</button>
     </div>
-    <div id="tdActiveShopBanner" style="margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#fef3c7;border:1.5px solid #f59e0b;color:#78350f;font-size:14px;font-weight:800;letter-spacing:0.1px">Sedang mengisi: -</div>
     <style>
+      .td-modal-body{display:flex;flex-direction:column;gap:8px}
+      .td-tabs-sticky{position:sticky;top:0;z-index:20;display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;padding:6px 0;margin:0;background:#fff;border-bottom:1px solid var(--line-soft);-webkit-overflow-scrolling:touch}
+      .td-hp-toggle{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:10px;background:#f1f5f9;border:1px solid var(--line-soft)}
+      .td-hp-toggle button{min-height:36px;font-size:12.5px;font-weight:700;border-radius:8px;padding:5px 10px}
+      .td-input-section{display:flex;flex-direction:column;gap:8px}
+      .td-input-fields{display:flex;flex-direction:column;gap:6px}
+      /* Urutan HP (<720px): Banner -> Tab Sticky -> Toggle -> Guard -> Kotak Daftar -> Petunjuk -> Pohon */
+      #tdActiveShopBanner{order:1;margin:0}
+      #tdTabsWrap{order:2}
+      #tdHpModeToggle{order:3}
+      #tdUnsavedGuardBar{order:4;margin:0}
+      #tdInputSection{order:5}
+      #tdInputSection .td-input-fields{order:1}
+      #tdInputSection #tdHintBox{order:2;margin:2px 0 0}
+      #tdTreeSection{order:6;margin:0}
+      #tdTreeTablesBox{order:7;margin:0}
+      #modalTempelDaftarBos[data-hp-mode="input"] .td-hide-on-hp-input{display:none}
+      #modalTempelDaftarBos[data-hp-mode="tree"] .td-hide-on-hp-tree{display:none}
+      /* Laptop (>=720px): urutan & lebar tetap nyaman seperti semula */
+      @media(min-width:720px){
+        .td-tabs-sticky{flex-wrap:wrap;overflow-x:visible}
+        .td-hp-toggle{display:none}
+        #tdActiveShopBanner{order:1}
+        #tdTreeSection{order:2}
+        #tdTreeTablesBox{order:3}
+        #tdUnsavedGuardBar{order:4}
+        #tdTabsWrap{order:5}
+        #tdInputSection{order:6}
+        #tdInputSection #tdHintBox{order:1;margin:0}
+        #tdInputSection .td-input-fields{order:2}
+        #modalTempelDaftarBos[data-hp-mode="input"] .td-hide-on-hp-input,
+        #modalTempelDaftarBos[data-hp-mode="tree"] .td-hide-on-hp-tree{display:flex}
+        #modalTempelDaftarBos[data-hp-mode="input"] #tdTreeSection.td-hide-on-hp-input,
+        #modalTempelDaftarBos[data-hp-mode="input"] #tdTreeTablesBox.td-hide-on-hp-input{display:block}
+      }
       .td-tree-grid{display:grid;grid-template-columns:1fr;gap:8px}
       @media(min-width:720px){.td-tree-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-      .td-tree-card{border:1px solid var(--line-soft);border-radius:10px;padding:9px 10px;background:#fff;text-align:left;transition:border-color .15s,background .15s}
+      .td-tree-card{border:1px solid var(--line-soft);border-radius:10px;padding:7px 9px;background:#fff;text-align:left;transition:border-color .15s,background .15s}
       .td-tree-card.is-selected{border-color:#0f766e;background:#f0fdfa}
+      .td-tree-row{display:flex;align-items:center;gap:6px;width:100%;min-height:36px}
+      .td-tree-fold-btn{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:1px solid var(--line-soft);border-radius:6px;background:#f8fafc;color:#0f172a;font-size:14px;font-weight:800;line-height:1;cursor:pointer;padding:0}
+      .td-tree-fold-btn:hover,.td-tree-fold-btn:focus-visible{background:#e2e8f0;outline:none}
+      .td-tree-row-main{flex:1 1 auto;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 6px;border:1px solid transparent;border-radius:6px;background:transparent;text-align:left;color:inherit;font:inherit;font-size:12.5px;line-height:1.35;cursor:pointer}
+      .td-tree-row-main:hover,.td-tree-row-main:focus-visible{background:#f1f5f9;border-color:#cbd5e1;outline:none}
       .td-tree-branch{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;margin:1px 0;padding:3px 6px;border:1px solid transparent;border-radius:6px;background:transparent;text-align:left;color:inherit;font:inherit;font-size:11.5px;line-height:1.35;cursor:pointer}
       .td-tree-branch:hover,.td-tree-branch:focus-visible{background:#e2e8f0;border-color:#94a3b8;outline:none}
       .td-tree-branch-head{font-size:13px;padding:3px 6px;margin:0 0 2px}
       .td-tree-branch-sub{padding-left:18px;color:#334155}
       .td-tree-branch-inline{display:inline-flex;align-items:center;gap:5px;width:auto;padding:2px 6px;margin:1px 2px 1px 0;border:1px solid var(--line-soft);border-radius:6px;background:#f8fafc}
-      .td-tree-edit-cue{flex-shrink:0;font-size:10px;font-weight:700;color:#0f766e;background:#ccfbf1;padding:1px 5px;border-radius:4px;white-space:nowrap}
+      .td-tree-edit-cue{flex-shrink:0;font-size:10.5px;font-weight:700;color:#0f766e;background:#ccfbf1;border:1px solid #99f6e4;padding:3px 7px;border-radius:5px;white-space:nowrap;cursor:pointer;line-height:1.2}
+      .td-tree-edit-cue:hover,.td-tree-edit-cue:focus-visible{background:#99f6e4;outline:none}
       .td-tree-static{margin:1px 0;padding:2px 6px;font-size:11.5px;line-height:1.35}
-      .td-tree-table-btn{display:inline-flex;align-items:center;gap:5px;border:1px solid rgba(15,23,42,.12);border-radius:6px;padding:4px 8px;font-size:11.5px;font-weight:600;cursor:pointer}
+      .td-tree-table-btn{display:inline-flex;align-items:center;justify-content:space-between;gap:6px;border:1px solid rgba(15,23,42,.12);border-radius:6px;padding:5px 8px;font-size:12px;font-weight:600;cursor:pointer}
       .td-tree-table-btn:hover,.td-tree-table-btn:focus-visible{filter:brightness(.96);outline:none}
-      .td-tree-shared-btn{display:inline-flex;align-items:center;gap:5px;background:#fff;border:1px solid var(--line-soft);border-radius:6px;padding:3px 7px;font-size:11px;color:#0f172a;cursor:pointer}
+      .td-tree-shared-btn{display:inline-flex;align-items:center;justify-content:space-between;gap:6px;background:#fff;border:1px solid var(--line-soft);border-radius:6px;padding:5px 8px;font-size:11.5px;color:#0f172a;cursor:pointer}
       .td-tree-shared-btn:hover,.td-tree-shared-btn:focus-visible{background:#f0fdfa;border-color:#0f766e;outline:none}
+      .td-tree-search{width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--line-soft);border-radius:8px;font-size:13px;background:#fff;margin-bottom:6px;box-sizing:border-box}
+      .td-tree-nav{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+      .td-tree-back-btn{min-height:32px;padding:4px 10px;font-size:12px;font-weight:700}
+      .td-tree-step-title{font-size:12.5px;font-weight:700;color:#0f172a}
+      .td-tree-acc-head{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:6px 8px;border:1px solid var(--line-soft);border-radius:8px;background:#fff;font-size:12.5px;font-weight:700;color:#0f172a;cursor:pointer;text-align:left}
+      .td-tree-acc-head:hover,.td-tree-acc-head:focus-visible{background:#f1f5f9;outline:none}
+      .td-tree-more-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:6px;border-top:1px solid var(--line-soft)}
+      .td-tree-detail-box{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line-soft)}
     </style>
-    <div id="tdTreeSection" style="margin:0 0 10px;padding:10px;border-radius:10px;border:1px solid var(--line-soft);background:var(--surface-subtle,#f8fafc)">
-      <h4 id="tdTreeTitle" style="margin:0 0 4px;font-size:13.5px" data-i18n="td_tree_title">Struktur Menu &amp; Resep - Terhubung</h4>
-      <p id="tdTreeHelp" class="muted" style="margin:0 0 8px;font-size:11.5px;line-height:1.4" data-i18n="td_tree_help">Pilih Menu untuk sorot. Bahan yang dipakai banyak Menu tetap 1 kali di daftar Bahan.</p>
-      <div id="tdTreeList" class="td-tree-grid">
-        <p class="muted" style="margin:0;font-size:12px" data-i18n="td_tree_empty">Belum ada Menu. Tempel Menu di bawah dulu.</p>
+    <div class="td-modal-body">
+      <div id="tdActiveShopBanner" style="padding:9px 12px;border-radius:10px;background:#fef3c7;border:1.5px solid #f59e0b;color:#78350f;font-size:14px;font-weight:800;letter-spacing:0.1px">Sedang mengisi: -</div>
+      <div id="tdTabsWrap" class="td-tabs-sticky"></div>
+      <div id="tdHpModeToggle" class="td-hp-toggle" role="tablist">
+        <button type="button" id="tdBtnModeInput" class="btn-primary" onclick="setModeHpTempelDaftar('input')" data-i18n="td_hp_toggle_input">Isi Daftar</button>
+        <button type="button" id="tdBtnModeTree" class="btn-ghost" onclick="setModeHpTempelDaftar('tree')" data-i18n="td_hp_toggle_pohon">Tampilkan Pohon</button>
       </div>
-      <div id="tdTreeMoreWrap"></div>
-      <div id="tdTreeSharedWrap" style="margin-top:8px"></div>
-    </div>
-    <div id="tdTreeTablesBox" style="margin:0 0 12px;padding:9px 10px;border-radius:10px;border:1px dashed var(--line-soft);background:#fff">
-      <h4 id="tdTreeTablesTitle" style="margin:0 0 6px;font-size:12.5px" data-i18n="td_tree_tables_title">Meja - Untuk Order, Tidak Masuk Pohon</h4>
-      <div id="tdTreeTablesList" style="display:flex;gap:6px;flex-wrap:wrap">
-        <small class="muted" data-i18n="td_tree_tables_empty">Belum ada Meja.</small>
-      </div>
-    </div>
-    <div id="tdUnsavedGuardBar" class="hidden" role="alert" style="margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#fef3c7;border:1.5px solid #f59e0b;color:#78350f">
-      <p id="tdUnsavedGuardMsg" style="margin:0 0 8px;font-size:12.5px;font-weight:700;line-height:1.4" data-i18n="td_unsaved_msg">Kotak Daftar masih ada yang belum disimpan. Mau simpan dulu atau buang?</p>
-      <div class="row" style="gap:6px;flex-wrap:wrap">
-        <button type="button" class="btn-primary" id="tdUnsavedBtnSave" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="konfirmasiUnsavedPohonTempel('save')" data-i18n="td_unsaved_save">Simpan dulu</button>
-        <button type="button" class="btn-ghost" id="tdUnsavedBtnDiscard" style="min-height:30px;padding:4px 10px;font-size:12px;border-color:#d97706;color:#92400e" onclick="konfirmasiUnsavedPohonTempel('discard')" data-i18n="td_unsaved_discard">Buang</button>
-        <button type="button" class="btn-ghost" id="tdUnsavedBtnCancel" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="konfirmasiUnsavedPohonTempel('cancel')" data-i18n="td_unsaved_cancel">Batal</button>
-      </div>
-    </div>
-    <div id="tdTabsWrap" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
-    <div style="border:1px solid var(--line-soft);border-radius:10px;padding:10px;background:var(--surface-subtle,#f8fafc);margin-bottom:10px">
-      <p id="tdFormatHint" style="margin:0 0 6px;font-size:12.5px;line-height:1.45;white-space:pre-line"></p>
-      <div style="margin-bottom:4px">
-        <small id="tdLblContoh" class="muted" style="font-weight:700" data-i18n="td_lbl_contoh">Contoh Format</small>
-      </div>
-      <pre id="tdContohText" style="margin:0;padding:8px;border-radius:8px;background:#fff;border:1px solid var(--line-soft);font-size:12px;line-height:1.45;white-space:pre-wrap;font-family:inherit"></pre>
-      <p id="tdPromptHelp" class="muted" style="margin:6px 0 0;font-size:11.5px;line-height:1.4">Tempel apa saja, otomatis jadi rapi: Nama - Harga</p>
-    </div>
-    <p id="tdTreeContextInfo" class="hidden" style="margin:0 0 8px;padding:8px 10px;border-radius:8px;background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;font-size:12px;line-height:1.4"></p>
-    <div id="tdMenuTargetWrap" style="margin:0 0 10px;padding:9px 10px;border-radius:10px;border:1px solid var(--line-soft);background:#f8fafc">
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
-        <div id="tdSelDapurCol" style="flex:1 1 170px;min-width:140px">
-          <label for="tdSelDapur" id="tdLblSelDapur" style="display:block;font-size:12px;font-weight:700;margin-bottom:3px" data-i18n="td_lbl_pilih_dapur">Pilih Dapur</label>
-          <select id="tdSelDapur" style="width:100%;min-height:36px" onchange="ubahTargetDapurTempelDaftar(this.value)"></select>
-          <div id="tdSingleDapurBadge" class="hidden" style="padding:7px 10px;border-radius:8px;background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;font-size:12px;font-weight:700">Dapur Utama sudah dipilih</div>
-        </div>
-        <div id="tdSelKategoriCol" style="flex:1 1 170px;min-width:140px">
-          <label for="tdSelKategori" id="tdLblSelKategori" style="display:block;font-size:12px;font-weight:700;margin-bottom:3px" data-i18n="td_lbl_pilih_kategori">Pilih Kategori</label>
-          <select id="tdSelKategori" style="width:100%;min-height:36px" onchange="ubahTargetKategoriTempelDaftar(this.value)"></select>
+      <div id="tdUnsavedGuardBar" class="hidden" role="alert" style="padding:10px 12px;border-radius:10px;background:#fef3c7;border:1.5px solid #f59e0b;color:#78350f">
+        <p id="tdUnsavedGuardMsg" style="margin:0 0 8px;font-size:12.5px;font-weight:700;line-height:1.4" data-i18n="td_unsaved_msg">Kotak Daftar masih ada yang belum disimpan. Mau simpan dulu atau buang?</p>
+        <div class="row" style="gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn-primary" id="tdUnsavedBtnSave" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="konfirmasiUnsavedPohonTempel('save')" data-i18n="td_unsaved_save">Simpan dulu</button>
+          <button type="button" class="btn-ghost" id="tdUnsavedBtnDiscard" style="min-height:30px;padding:4px 10px;font-size:12px;border-color:#d97706;color:#92400e" onclick="konfirmasiUnsavedPohonTempel('discard')" data-i18n="td_unsaved_discard">Buang</button>
+          <button type="button" class="btn-ghost" id="tdUnsavedBtnCancel" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="konfirmasiUnsavedPohonTempel('cancel')" data-i18n="td_unsaved_cancel">Batal</button>
         </div>
       </div>
-      <small id="tdMenuTargetHint" class="muted" style="display:block;margin-top:5px;font-size:11.5px" data-i18n="td_tree_hint_batch_cap">Semua baris Menu di bawah akan masuk ke Dapur dan Kategori yang dipilih.</small>
-    </div>
-    <label for="tdInputArea" id="tdLblInput" data-i18n="td_lbl_input">Kotak Daftar</label>
-    <textarea id="tdInputArea" rows="8" style="width:100%;margin-top:4px;font-family:inherit;font-size:13px;min-height:180px;max-height:32vh;overflow-y:auto;resize:vertical" data-i18n-ph="td_ph_input" placeholder="Tempel atau ketik daftar kamu di sini..." oninput="updateLineCountTempelDaftar()"></textarea>
-    <small id="tdLineCount" class="muted" style="display:block;margin-top:4px;font-size:12px">0 baris terbaca</small>
-    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
-      <button type="button" class="btn-primary" id="tdBtnPratinjau" onclick="pratinjauTempelDaftar()" data-i18n="td_btn_pratinjau">Pratinjau</button>
-      <button type="button" class="btn-ghost" id="tdBtnBersihkan" onclick="bersihkanTempelDaftar()" data-i18n="td_btn_bersihkan">Bersihkan</button>
-    </div>
-    <p id="tdSummaryBar" class="muted" style="margin:10px 0 6px;font-size:12.5px;font-weight:700"></p>
-    <div id="tdPreviewOptions"></div>
-    <div id="tdPreviewWrap" style="margin-top:6px;max-height:38vh;overflow-y:auto"></div>
-    <p id="tdStatusMsg" class="muted" style="margin:10px 0 0;font-size:12.5px;min-height:18px"></p>
-    <p id="tdLargeBatchWarn" class="hidden" style="margin:6px 0 0;padding:8px 10px;border-radius:8px;background:#fef3c7;border:1px solid #f59e0b;color:#78350f;font-size:12px;line-height:1.4">
-      <b id="tdLargeBatchWarnMain" data-i18n="td_warn_jangan_tutup">Jangan tutup layar sampai selesai.</b>
-      <span id="tdLargeBatchWarnSub" data-i18n="td_warn_aman_terputus">Jika layar tertutup di tengah jalan, yang sudah tersimpan tetap aman.</span>
-    </p>
-    <div class="row" style="gap:8px;margin-top:14px">
-      <button type="button" class="btn-ghost" id="tdBtnBatal" onclick="tutupModalTempelDaftar()" data-i18n="td_btn_batal">Batal</button>
-      <button type="button" class="btn-primary" id="tdBtnSimpanSemua" onclick="simpanSemuaTempelDaftar()" disabled data-i18n="td_btn_simpan_semua">Simpan Semua</button>
+      <div id="tdInputSection" class="td-input-section td-hide-on-hp-tree">
+        <div id="tdHintBox" style="border:1px solid var(--line-soft);border-radius:10px;padding:10px;background:var(--surface-subtle,#f8fafc)">
+          <p id="tdFormatHint" style="margin:0 0 6px;font-size:12.5px;line-height:1.45;white-space:pre-line"></p>
+          <div style="margin-bottom:4px">
+            <small id="tdLblContoh" class="muted" style="font-weight:700" data-i18n="td_lbl_contoh">Contoh Format</small>
+          </div>
+          <pre id="tdContohText" style="margin:0;padding:8px;border-radius:8px;background:#fff;border:1px solid var(--line-soft);font-size:12px;line-height:1.45;white-space:pre-wrap;font-family:inherit"></pre>
+          <p id="tdPromptHelp" class="muted" style="margin:6px 0 0;font-size:11.5px;line-height:1.4">Tempel apa saja, langsung jadi rapi: Nama - Harga</p>
+        </div>
+        <div class="td-input-fields">
+          <p id="tdTreeContextInfo" class="hidden" style="margin:0;padding:8px 10px;border-radius:8px;background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;font-size:12px;line-height:1.4"></p>
+          <div id="tdMenuTargetWrap" style="padding:9px 10px;border-radius:10px;border:1px solid var(--line-soft);background:#f8fafc">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+              <div id="tdSelDapurCol" style="flex:1 1 170px;min-width:140px">
+                <label for="tdSelDapur" id="tdLblSelDapur" style="display:block;font-size:12px;font-weight:700;margin-bottom:3px" data-i18n="td_lbl_pilih_dapur">Pilih Dapur</label>
+                <select id="tdSelDapur" style="width:100%;min-height:36px" onchange="ubahTargetDapurTempelDaftar(this.value)"></select>
+                <div id="tdSingleDapurBadge" class="hidden" style="padding:7px 10px;border-radius:8px;background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;font-size:12px;font-weight:700">Dapur Utama sudah dipilih</div>
+              </div>
+              <div id="tdSelKategoriCol" style="flex:1 1 170px;min-width:140px">
+                <label for="tdSelKategori" id="tdLblSelKategori" style="display:block;font-size:12px;font-weight:700;margin-bottom:3px" data-i18n="td_lbl_pilih_kategori">Pilih Kategori</label>
+                <select id="tdSelKategori" style="width:100%;min-height:36px" onchange="ubahTargetKategoriTempelDaftar(this.value)"></select>
+              </div>
+            </div>
+            <small id="tdMenuTargetHint" class="muted" style="display:block;margin-top:5px;font-size:11.5px" data-i18n="td_tree_hint_batch_cap">Semua baris Menu di bawah akan masuk ke Dapur dan Kategori yang dipilih.</small>
+          </div>
+          <div>
+            <label for="tdInputArea" id="tdLblInput" data-i18n="td_lbl_input">Kotak Daftar</label>
+            <textarea id="tdInputArea" rows="6" style="width:100%;margin-top:4px;font-family:inherit;font-size:13px;min-height:150px;max-height:32vh;overflow-y:auto;resize:vertical" data-i18n-ph="td_ph_input" placeholder="Tempel atau ketik daftar kamu di sini..." oninput="updateLineCountTempelDaftar()"></textarea>
+            <small id="tdLineCount" class="muted" style="display:block;margin-top:4px;font-size:12px">0 baris terbaca</small>
+          </div>
+          <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:2px">
+            <button type="button" class="btn-primary" id="tdBtnPratinjau" onclick="pratinjauTempelDaftar()" data-i18n="td_btn_pratinjau">Pratinjau</button>
+            <button type="button" class="btn-ghost" id="tdBtnBersihkan" onclick="bersihkanTempelDaftar()" data-i18n="td_btn_bersihkan">Bersihkan</button>
+          </div>
+          <p id="tdSummaryBar" class="muted" style="margin:4px 0 2px;font-size:12.5px;font-weight:700"></p>
+          <div id="tdPreviewOptions"></div>
+          <div id="tdPreviewWrap" style="margin-top:2px;max-height:38vh;overflow-y:auto"></div>
+          <p id="tdStatusMsg" class="muted" style="margin:4px 0 0;font-size:12.5px;min-height:18px"></p>
+          <p id="tdLargeBatchWarn" class="hidden" style="margin:2px 0 0;padding:8px 10px;border-radius:8px;background:#fef3c7;border:1px solid #f59e0b;color:#78350f;font-size:12px;line-height:1.4">
+            <b id="tdLargeBatchWarnMain" data-i18n="td_warn_jangan_tutup">Jangan tutup layar sampai selesai.</b>
+            <span id="tdLargeBatchWarnSub" data-i18n="td_warn_aman_terputus">Jika layar tertutup di tengah jalan, yang sudah tersimpan tetap aman.</span>
+          </p>
+          <div class="row" style="gap:8px;margin-top:6px">
+            <button type="button" class="btn-ghost" id="tdBtnBatal" onclick="tutupModalTempelDaftar()" data-i18n="td_btn_batal">Batal</button>
+            <button type="button" class="btn-primary" id="tdBtnSimpanSemua" onclick="simpanSemuaTempelDaftar()" disabled data-i18n="td_btn_simpan_semua">Simpan Semua</button>
+          </div>
+        </div>
+      </div>
+      <div id="tdTreeSection" class="td-hide-on-hp-input" style="padding:10px;border-radius:10px;border:1px solid var(--line-soft);background:var(--surface-subtle,#f8fafc)">
+        <h4 id="tdTreeTitle" style="margin:0 0 4px;font-size:13.5px" data-i18n="td_tree_title">Struktur Menu &amp; Resep - Terhubung</h4>
+        <p id="tdTreeHelp" class="muted" style="margin:0 0 8px;font-size:11.5px;line-height:1.4" data-i18n="td_tree_help">Pilih Menu untuk sorot. Bahan yang dipakai banyak Menu tetap 1 kali di daftar Bahan.</p>
+        <div id="tdTreeNavBar" class="td-tree-nav hidden"></div>
+        <div id="tdTreeSearchMenuWrap" class="hidden">
+          <input type="search" id="tdTreeSearchMenu" class="td-tree-search" placeholder="Cari menu..." oninput="cariPohonTempel('menu', this.value)" autocomplete="off">
+        </div>
+        <div id="tdTreeList" class="td-tree-grid">
+          <p class="muted" style="margin:0;font-size:12px" data-i18n="td_tree_empty">Belum ada Menu. Tempel Menu di bawah dulu.</p>
+        </div>
+        <div id="tdTreeMoreWrap"></div>
+        <div id="tdTreeSharedWrap" style="margin-top:8px">
+          <div id="tdTreeSharedHeader"></div>
+          <div id="tdTreeSharedBody" class="hidden" style="margin-top:6px">
+            <input type="search" id="tdTreeSearchBahan" class="td-tree-search" placeholder="Cari bahan..." oninput="cariPohonTempel('bahan', this.value)" autocomplete="off">
+            <div id="tdTreeSharedList" style="display:flex;gap:5px;flex-wrap:wrap"></div>
+            <div id="tdTreeSharedMoreWrap"></div>
+          </div>
+        </div>
+      </div>
+      <div id="tdTreeTablesBox" class="td-hide-on-hp-input" style="padding:9px 10px;border-radius:10px;border:1px dashed var(--line-soft);background:#fff">
+        <div id="tdTreeTablesHeader">
+          <h4 id="tdTreeTablesTitle" style="margin:0 0 6px;font-size:12.5px" data-i18n="td_tree_tables_title">Meja - Untuk Order, Tidak Masuk Pohon</h4>
+        </div>
+        <div id="tdTreeTablesBody" class="hidden" style="margin-top:6px">
+          <input type="search" id="tdTreeSearchMeja" class="td-tree-search" placeholder="Cari meja..." oninput="cariPohonTempel('meja', this.value)" autocomplete="off">
+          <div id="tdTreeTablesList" style="display:flex;gap:6px;flex-wrap:wrap">
+            <small class="muted" data-i18n="td_tree_tables_empty">Belum ada Meja.</small>
+          </div>
+          <div id="tdTreeTablesMoreWrap"></div>
+        </div>
+      </div>
     </div>
   </div>
 </div>
