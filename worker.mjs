@@ -12,7 +12,7 @@ import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegr
 import { translateErrorMessage } from './worker/error-messages.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
 import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, ALASAN_OPNAME_KURANG_LIST, normCaraStok, isStokBahanKosong, parseNullableStokBahan, ensurePaketEColumns, ensurePaketGSchema, parseOptionalAmbangMenipis, parseOptionalAmbangMenu, normalisasiAlasanKurangBahan, normalisasiAlasanOpnameKurang, normalisasiSatuan, isSatuanKnown, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungModalDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, buildVerifikasiOrdersPlan, getSemakPagiCandidates } from './worker/stok.mjs';
-import { ORDER_TOTAL_TOLERANCE, ALASAN_BATAL_LIST, normalisasiAlasanBatal, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing, broadcastOrderUpdates, normalizeMixedPaymentParts, allocatePaymentPartsToOrders, attachPaymentPartsToOrders, parseTableGroupRow, listActiveTableGroups, dissolveEmptyTableGroups } from './worker/pesanan.mjs';
+import { ORDER_TOTAL_TOLERANCE, ALASAN_BATAL_LIST, normalisasiAlasanBatal, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing, broadcastOrderUpdates, normalizeMixedPaymentParts, allocatePaymentPartsToOrders, attachPaymentPartsToOrders, parseTableGroupRow, listActiveTableGroups, dissolveEmptyTableGroups, extractVariantBahanNeedsServer } from './worker/pesanan.mjs';
 import { BACKUP_TIMEZONE, DEFAULT_SHOP_NEGARA, normalizeNegaraKode, getNegaraPreset, isTimezoneAllowedForNegara, isPajakModeAllowedForNegara, getMetodeNonTunaiForNegara, isPaymentMethodAllowedForNegara, normalizeModeRestoran, resolveModeRestoran, normalizeTampilkanPelayan, resolveTampilkanPelayan, buildNewShopSettingsInsertStmts, parseCurrencyFromSettingRow, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa, getShopNegara, setShopNegara, adminCorrectShopNegara, loadCoreShopSettings, checkCurrencyChangeAllowed, adminUnlockAndChangeCurrency } from './worker/toko.mjs';
 import { GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_PINTU, GROW_NIGHTLY_CRON, GROW_MIN_SALES_DAYS_FOR_AI, GROW_AI_DISKON_MIN, GROW_AI_DISKON_MAX, GROW_AI_HARGA_MIN_RATIO, GROW_AI_HARGA_MAX_RATIO, ensureGrowSaranTable, ensureGrowAiTables, validateGrowAksi, parseGrowAksiSafe, formatGrowSaranRow, writeGrowSaranLog, computeGrowRingkasan, buildGrowSaranKandidat, recordGrowKeputusan, loadGrowKeputusan30Hari, insertGrowSaranCandidates, computeGrowSalesDayStats, buildGrowDemoBriefing, formatGrowBriefingRow, formatGrowMingguanRow } from './worker/grow.mjs';
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
@@ -7743,7 +7743,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           loadRincianDanBahanForMenus(),
         ]);
         const allRincian = rincianBahanRes.allRincian;
-        const allBahan = rincianBahanRes.allBahan;
+        let allBahan = rincianBahanRes.allBahan;
         const isRincianBahanFiltered = Boolean(rincianBahanRes.filtered);
         const pajakCfg = parseJsonSafe(pajakSettingRow && pajakSettingRow.value, {});
         const menuOpsiMap = parseJsonSafe(menuOpsiSettingRow && menuOpsiSettingRow.value, {});
@@ -7752,6 +7752,60 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           return json({ ok: false, code: 'NEGARA_REQUIRED', error: 'Negara warung wajib dipilih terlebih dahulu (Indonesia atau Malaysia).' }, 400);
         }
         const bahanMap = new Map(allBahan.map((b) => [b.id, b]));
+        const variantNeedsByItemIdx = new Map();
+        if (hasVarian && menuOpsiMap && typeof menuOpsiMap === 'object') {
+          const missingVarBahanIds = new Set();
+          let needAllBahanForNameLookup = false;
+          for (let vi = 0; vi < parsedReqItems.length; vi++) {
+            const it = parsedReqItems[vi];
+            if (!it.varian) continue;
+            const vNeeds = extractVariantBahanNeedsServer({
+              menuId: it.menu_id,
+              qty: it.qty,
+              varianStr: it.varian,
+              menuOpsiMap,
+            });
+            if (vNeeds.length) {
+              variantNeedsByItemIdx.set(vi, vNeeds);
+              for (const vn of vNeeds) {
+                if (vn.bahan_id && !bahanMap.has(vn.bahan_id)) {
+                  missingVarBahanIds.add(vn.bahan_id);
+                } else if (!vn.bahan_id) {
+                  needAllBahanForNameLookup = true;
+                }
+              }
+            }
+          }
+          if (needAllBahanForNameLookup) {
+            const fetchedAll = await d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]);
+            allBahan = fetchedAll;
+            bahanMap.clear();
+            for (const b of fetchedAll) bahanMap.set(b.id, b);
+          } else if (missingVarBahanIds.size > 0) {
+            const missArr = Array.from(missingVarBahanIds);
+            for (let ci = 0; ci < missArr.length; ci += 90) {
+              const part = missArr.slice(ci, ci + 90);
+              const ph = part.map(() => '?').join(', ');
+              const fetchedExtra = await d1All(
+                env,
+                'bahan',
+                'SELECT * FROM bahan WHERE kedai = ? AND id IN (' + ph + ')',
+                [auth.kode, ...part]
+              );
+              for (const b of (fetchedExtra || [])) {
+                if (b && b.id && !bahanMap.has(b.id)) {
+                  bahanMap.set(b.id, b);
+                  allBahan.push(b);
+                }
+              }
+            }
+          }
+        }
+        const bahanByNormName = new Map();
+        for (const b of bahanMap.values()) {
+          const nk = String(b && b.nama || '').trim().toLowerCase().replace(/\s+/g, ' ');
+          if (nk && !bahanByNormName.has(nk)) bahanByNormName.set(nk, b);
+        }
         const rincianByMenu = new Map();
         for (const r of allRincian) {
           if (!rincianByMenu.has(r.menu_id)) rincianByMenu.set(r.menu_id, []);
@@ -7767,7 +7821,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const porsiNeedByMenu = new Map();
         const bahanNeedBasisMap = new Map();
         const kurang = [];
-        for (const it of parsedReqItems) {
+        for (let itemIdx = 0; itemIdx < parsedReqItems.length; itemIdx++) {
+          const it = parsedReqItems[itemIdx];
           const mRow = menuMap.get(it.menu_id);
           if (!mRow || String(mRow.kedai || '').trim().toUpperCase() !== auth.kode) {
             return json({ ok: false, error: 'Menu tidak ditemukan di toko ini: ' + it.menu_id }, 404);
@@ -7777,10 +7832,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             continue;
           }
           const cara = normCaraStok(mRow.cara_stok);
-          if (cara === 'tidak') continue;
-          if (cara !== 'resep') {
+          if (cara === 'porsi') {
             porsiNeedByMenu.set(it.menu_id, (porsiNeedByMenu.get(it.menu_id) || 0) + it.qty);
-          } else {
+          } else if (cara === 'resep') {
             const rincianRows = rincianByMenu.get(it.menu_id) || [];
             for (const r of rincianRows) {
               const b = bahanMap.get(r.bahan_id);
@@ -7809,6 +7863,30 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               }
               if (needVal !== null) {
                 const prev = bahanNeedBasisMap.get(b.id) || { total: 0n, isScaled, b, sampleMenu: mRow.nama || it.menu_id, menuId: it.menu_id };
+                prev.total += needVal;
+                bahanNeedBasisMap.set(b.id, prev);
+              }
+            }
+          }
+          // Potong bahan tambahan varian berbayar HANYA dari menu_id ini (tidak pernah dobel resep utama)
+          const vNeeds = variantNeedsByItemIdx.get(itemIdx) || [];
+          for (const vn of vNeeds) {
+            const b = (vn.bahan_id && bahanMap.get(vn.bahan_id)) || bahanByNormName.get(String(vn.nama || '').trim().toLowerCase().replace(/\s+/g, ' '));
+            if (!b || isStokBahanKosong(b.stok)) continue;
+            const bSat = normalisasiSatuan(b.satuan);
+            const rSat = normalisasiSatuan(vn.satuan) || bSat;
+            let needVal = null;
+            let isScaled = false;
+            if (bSat && rSat && isSatuanKnown(bSat) && isSatuanKnown(rSat) && satuanSekeluarga(bSat, rSat)) {
+              const needPerBasis = keBasisSatuan(vn.qtyPer, rSat);
+              if (needPerBasis !== null && needPerBasis > 0n) needVal = needPerBasis * BigInt(it.qty);
+            } else if ((!bSat && !rSat) || (bSat && rSat && bSat === rSat)) {
+              const needPerScaled = decimalToScaledBigInt(vn.qtyPer);
+              if (needPerScaled !== null && needPerScaled > 0n) { needVal = needPerScaled * BigInt(it.qty); isScaled = true; }
+            }
+            if (needVal !== null && needVal > 0n) {
+              const prev = bahanNeedBasisMap.get(b.id) || { total: 0n, isScaled, b, sampleMenu: mRow.nama || it.menu_id, menuId: it.menu_id };
+              if (prev.isScaled === isScaled) {
                 prev.total += needVal;
                 bahanNeedBasisMap.set(b.id, prev);
               }
@@ -8656,8 +8734,90 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         let shouldBumpPorsiVersi = false;
         let porsiStokSesudah = null;
         let hasResepBahanKurang = false;
+        const singleVariantBahanNeeds = orderMeta.v
+          ? extractVariantBahanNeedsServer({ menuId, qty, varianStr: orderMeta.v, menuOpsiMap })
+          : [];
+        const _appendSingleVariantBahan = (allBahanList, existingOverrideMap, existingStmts, existingTouched) => {
+          if (isTungguOrder || !singleVariantBahanNeeds.length || !Array.isArray(allBahanList) || !allBahanList.length) {
+            return { stmts: existingStmts, touched: existingTouched };
+          }
+          const bMap = new Map(allBahanList.map((b) => [b.id, b]));
+          const bNameMap = new Map();
+          for (const b of allBahanList) {
+            const nk = String(b && b.nama || '').trim().toLowerCase().replace(/\s+/g, ' ');
+            if (nk && !bNameMap.has(nk)) bNameMap.set(nk, b);
+          }
+          const agg = new Map();
+          for (const vn of singleVariantBahanNeeds) {
+            const b = (vn.bahan_id && bMap.get(vn.bahan_id)) || bNameMap.get(String(vn.nama || '').trim().toLowerCase().replace(/\s+/g, ' '));
+            if (!b || isStokBahanKosong(b.stok)) continue;
+            const startStok = existingOverrideMap.has(b.id) ? existingOverrideMap.get(b.id) : b.stok;
+            const bSat = normalisasiSatuan(b.satuan);
+            const rSat = normalisasiSatuan(vn.satuan) || bSat;
+            let need = 0;
+            let after = roundQty(startStok);
+            const curEntry = agg.get(b.id) || { b, avail: roundQty(startStok), need: 0, after: roundQty(startStok), isScaled: false, totalBasis: 0n };
+            if (bSat && rSat && isSatuanKnown(bSat) && isSatuanKnown(rSat) && satuanSekeluarga(bSat, rSat)) {
+              const needPerBasis = keBasisSatuan(vn.qtyPer, rSat);
+              const availBasis = keBasisSatuan(curEntry.avail, bSat);
+              if (needPerBasis !== null && availBasis !== null && needPerBasis > 0n) {
+                curEntry.totalBasis += needPerBasis * BigInt(qty);
+                need = dariBasisSatuan(curEntry.totalBasis, bSat);
+                after = dariBasisSatuan(availBasis - curEntry.totalBasis, bSat);
+                curEntry.need = need;
+                curEntry.after = after;
+                agg.set(b.id, curEntry);
+              }
+            } else if ((!bSat && !rSat) || (bSat && rSat && bSat === rSat)) {
+              const needPerScaled = decimalToScaledBigInt(vn.qtyPer);
+              const availScaled = decimalToScaledBigInt(curEntry.avail);
+              if (needPerScaled !== null && availScaled !== null && needPerScaled > 0n) {
+                curEntry.isScaled = true;
+                curEntry.totalBasis += needPerScaled * BigInt(qty);
+                need = scaledBigIntToNumber(curEntry.totalBasis, 1);
+                after = scaledBigIntToNumber(availScaled - curEntry.totalBasis, 1);
+                curEntry.need = need;
+                curEntry.after = after;
+                agg.set(b.id, curEntry);
+              }
+            }
+          }
+          for (const item of agg.values()) {
+            if (item.need <= 0) continue;
+            existingOverrideMap.set(item.b.id, item.after);
+            existingTouched.push(item.b.id);
+            existingStmts.push(
+              env.DB.prepare('UPDATE bahan SET stok = ?, updated_at = ? WHERE id = ? AND kedai = ?')
+                .bind(item.after, now, item.b.id, auth.kode)
+            );
+            existingStmts.push(
+              preparePergerakanStok(env, {
+                kedai: auth.kode,
+                menuId,
+                bahanId: item.b.id,
+                jenis: 'jual',
+                qty: -item.need,
+                stokSebelum: item.avail,
+                stokSesudah: item.after,
+                sebab: 'Varian Order ' + meja + ' (' + status + ')',
+                refJenis: 'order',
+                refId: rid,
+                olehRole: actor.oleh_role,
+                olehNama: actor.oleh_nama,
+                now,
+              })
+            );
+          }
+          return { stmts: existingStmts, touched: existingTouched };
+        };
         if (caraMenuOrder === 'tidak') {
           batchStmts = [insertOrderStmt];
+          if (!isTungguOrder && singleVariantBahanNeeds.length > 0) {
+            const allBahanVar = await d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]);
+            const vOv = new Map();
+            const vTouched = [];
+            _appendSingleVariantBahan(allBahanVar, vOv, batchStmts, vTouched);
+          }
         } else if (!isResepMode) {
           const stokSebelum = Number(menuRow.stok) || 0;
           if (stokSebelum < qty && !allowNegative) {
@@ -8696,6 +8856,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               now,
             });
             batchStmts = [decMenuStmt, insertOrderStmt, psStmt];
+            if (singleVariantBahanNeeds.length > 0) {
+              const allBahanVar = await d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]);
+              const vOv = new Map();
+              const vTouched = [];
+              _appendSingleVariantBahan(allBahanVar, vOv, batchStmts, vTouched);
+            }
           }
         } else {
           const allBahan = await d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]);
@@ -8768,7 +8934,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             }
             plan.push({ b, need, avail, after });
           }
-          if (isTungguOrder || !plan.length) {
+          if (isTungguOrder || (!plan.length && !singleVariantBahanNeeds.length)) {
             // Pesanan katalog (tunggu) atau semua bahan hanya untuk modal: bahan TIDAK dipotong.
             batchStmts = [insertOrderStmt];
           } else {
@@ -8799,31 +8965,35 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 })
               );
             }
+            // Tambah potongan bahan varian berbayar secara kumulatif (mis. Naik Porsi Beras ikut terpotong tanpa dobel resep utama)
+            _appendSingleVariantBahan(allBahan, overrideMap, batchStmts, touchedBahanIds);
             batchStmts.push(insertOrderStmt);
-            const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, touchedBahanIds, now, overrideMap, { allBahan });
-            batchStmts.push(...recalc.stmts);
-            updatedMenusFromBahan = recalc.updatedMenus;
-            preloadedFromBahan = recalc.preloaded || null;
-            const menuStokSebelum = hitungPorsiDariRincian(rincianRows, bahanMap);
-            const menuStokSesudah = recalc.porsiByMenuId.has(menuId) ? recalc.porsiByMenuId.get(menuId) : menuStokSebelum;
-            if (menuStokSebelum !== null || menuStokSesudah !== null) {
-              batchStmts.push(
-                preparePergerakanStok(env, {
-                  kedai: auth.kode,
-                  menuId,
-                  bahanId: null,
-                  jenis: 'jual',
-                  qty: -qty,
-                  stokSebelum: menuStokSebelum,
-                  stokSesudah: menuStokSesudah,
-                  sebab: 'Order ' + meja + ' (' + status + ')',
-                  refJenis: 'order',
-                  refId: rid,
-                  olehRole: actor.oleh_role,
-                  olehNama: actor.oleh_nama,
-                  now,
-                })
-              );
+            if (touchedBahanIds.length > 0) {
+              const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, touchedBahanIds, now, overrideMap, { allBahan });
+              batchStmts.push(...recalc.stmts);
+              updatedMenusFromBahan = recalc.updatedMenus;
+              preloadedFromBahan = recalc.preloaded || null;
+              const menuStokSebelum = hitungPorsiDariRincian(rincianRows, bahanMap);
+              const menuStokSesudah = recalc.porsiByMenuId.has(menuId) ? recalc.porsiByMenuId.get(menuId) : menuStokSebelum;
+              if (menuStokSebelum !== null || menuStokSesudah !== null) {
+                batchStmts.push(
+                  preparePergerakanStok(env, {
+                    kedai: auth.kode,
+                    menuId,
+                    bahanId: null,
+                    jenis: 'jual',
+                    qty: -qty,
+                    stokSebelum: menuStokSebelum,
+                    stokSesudah: menuStokSesudah,
+                    sebab: 'Order ' + meja + ' (' + status + ')',
+                    refJenis: 'order',
+                    refId: rid,
+                    olehRole: actor.oleh_role,
+                    olehNama: actor.oleh_nama,
+                    now,
+                  })
+                );
+              }
             }
           }
         }

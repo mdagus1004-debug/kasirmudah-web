@@ -2494,7 +2494,21 @@
       varian_bahan_ok_lbl:'Ingredient found',
       varian_buat_bahan_ok:'Ingredient "{nama}" added (uncounted, purchase price can be filled later).',
       td_err_varian_bahan_missing:'Some variant ingredients are not created yet',
-      catatan_lbl:'Note'
+      catatan_lbl:'Note',
+      varian_nama_dobel_menu:'This variant name already exists on this menu. Edit the existing one instead of creating a new one.',
+      td_err_varian_dobel_menu:'Duplicate name in this menu',
+      varian_catatan_warn_tpl:'You wrote {nama} in the note, but paid variant {nama} is not checked yet. Price has not added +{harga}. Check the paid variant now?',
+      varian_catatan_ya_btn:'Yes, Check Variant + Price',
+      varian_catatan_tidak_btn:'No, Keep Note Only',
+      dapur_cek_varian_belum_centang:'Check, paid variant not checked',
+      lap_varian_berbayar_judul:'Paid Variant Sales',
+      lap_varian_col_nama:'Variant Name',
+      lap_varian_col_laku:'Qty Sold',
+      lap_varian_col_omzet:'Extra Revenue',
+      lap_varian_col_modal:'Ingredient Cost',
+      lap_varian_col_untung:'Variant Profit',
+      kosong_lap_varian_list:'No paid variant sales in this period.',
+      lap_varian_multi_note:'Variant revenue is separated per shop currency (Rp and RM are never added together).'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);

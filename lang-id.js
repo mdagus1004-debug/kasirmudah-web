@@ -2494,7 +2494,21 @@
       varian_bahan_ok_lbl:'Bahan tersedia',
       varian_buat_bahan_ok:'Bahan "{nama}" berhasil ditambahkan (belum dihitung, harga beli bisa diisi nanti).',
       td_err_varian_bahan_missing:'Ada bahan varian yang belum dibuat',
-      catatan_lbl:'Catatan'
+      catatan_lbl:'Catatan',
+      varian_nama_dobel_menu:'Nama varian sudah ada di menu ini. Edit varian yang lama saja, jangan buat baru.',
+      td_err_varian_dobel_menu:'Nama dobel di menu ini',
+      varian_catatan_warn_tpl:'Kamu tulis {nama} di catatan, tapi varian berbayar {nama} belum dicentang. Harga belum tambah +{harga}. Mau centang varian berbayar sekarang?',
+      varian_catatan_ya_btn:'Ya, Centang Varian + Harga',
+      varian_catatan_tidak_btn:'Tidak, Tetap Catatan Saja',
+      dapur_cek_varian_belum_centang:'Cek, varian berbayar belum dicentang',
+      lap_varian_berbayar_judul:'Penjualan Varian Berbayar',
+      lap_varian_col_nama:'Nama Varian',
+      lap_varian_col_laku:'Jumlah Laku',
+      lap_varian_col_omzet:'Omzet Tambahan',
+      lap_varian_col_modal:'Modal Bahan',
+      lap_varian_col_untung:'Untung Varian',
+      kosong_lap_varian_list:'Belum ada penjualan varian berbayar pada periode ini.',
+      lap_varian_multi_note:'Omzet varian dipisah per mata uang toko (Rp dan RM tidak pernah dijumlahkan bersama).'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("id", DATA);

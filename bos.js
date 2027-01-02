@@ -6689,7 +6689,19 @@ function renderBarisVarianForm(){
       + '<small class="muted" style="display:block;margin-top:4px;font-size:11.5px">' + esc(exTxt) + '</small>';
     return;
   }
+  let _normVKey = function(s){
+    return (typeof window.normNamaVarian === 'function')
+      ? window.normNamaVarian(s)
+      : String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  };
+  let _dupCountMap = {};
+  _varianFormRows.forEach(function(r){
+    let k = _normVKey(r && r.nama);
+    if(k) _dupCountMap[k] = (_dupCountMap[k] || 0) + 1;
+  });
   wrap.innerHTML = _varianFormRows.map(function(row){
+    let rowKey = _normVKey(row && row.nama);
+    let isDupRow = !!(rowKey && _dupCountMap[rowKey] > 1);
     let asal = (row.asal_tipe === 'tambah_bahan' || row.asal_tipe === 'naik_porsi') ? row.asal_tipe : '';
     let bList = Array.isArray(row.bahan_list) ? row.bahan_list : [];
     let asalHtml = '';
@@ -6729,7 +6741,12 @@ function renderBarisVarianForm(){
         : '';
       asalHtml = bRowsHtml + addMoreBtn;
     }
-    return '<div class="varian-row" data-varian-row="' + escAttr(row.rowId) + '">'
+    let dupErrHtml = isDupRow
+      ? '<div style="margin-top:6px;padding:6px 10px;border-radius:8px;background:rgba(239,68,68,.1);border:1px solid #ef4444;color:#b91c1c;font-size:12px;font-weight:700">✕ '
+        + esc(TT('varian_nama_dobel_menu', 'Nama varian sudah ada di menu ini. Edit varian yang lama saja, jangan buat baru.'))
+        + '</div>'
+      : '';
+    return '<div class="varian-row" data-varian-row="' + escAttr(row.rowId) + '"' + (isDupRow ? ' style="border-color:#ef4444"' : '') + '>'
       + '<div class="varian-row-main">'
       + '<div class="menu-field varian-col-nama"><label>' + esc(TT('varian_nama_lbl', 'Nama varian')) + '</label>'
       + '<input type="text" maxlength="40" value="' + escAttr(row.nama) + '" placeholder="' + escAttr(phNama) + '" oninput="updateFieldBarisVarian(\'' + escAttr(row.rowId) + '\',\'nama\',this.value)" autocomplete="off"></div>'
@@ -6737,6 +6754,7 @@ function renderBarisVarianForm(){
       + '<input type="text" inputmode="decimal" value="' + escAttr(row.tambah) + '" placeholder="0" oninput="updateFieldBarisVarian(\'' + escAttr(row.rowId) + '\',\'tambah\',this.value)"></div>'
       + '<button type="button" class="btn-ghost resep-del-btn" onclick="hapusBarisVarianMenu(\'' + escAttr(row.rowId) + '\')" title="' + escAttr(TT('hapus', 'Hapus')) + '">×</button>'
       + '</div>'
+      + dupErrHtml
       + '<div style="margin-top:6px"><label style="font-size:11.5px;display:block;margin-bottom:3px" class="muted">' + esc(TT('varian_asal_label', 'Asal bahan (opsional)')) + '</label>'
       + '<select style="width:100%;max-width:260px;min-height:34px;font-size:12.5px" onchange="updateFieldBarisVarian(\'' + escAttr(row.rowId) + '\',\'asal_tipe\',this.value)">'
       + '<option value=""' + (!asal ? ' selected' : '') + '>' + esc(TT('varian_asal_kosong', 'Tanpa asal bahan')) + '</option>'
@@ -6749,14 +6767,19 @@ function renderBarisVarianForm(){
 }
 function validasiBarisVarianForm(){
   if(!_varianFormRows.length) return { ok: true, rows: [] };
+  let _normVKey = function(s){
+    return (typeof window.normNamaVarian === 'function')
+      ? window.normNamaVarian(s)
+      : String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  };
   let seen = new Set();
   let out = [];
   for(let i = 0; i < _varianFormRows.length; i++){
     let r = _varianFormRows[i];
     let nm = String(r && r.nama || '').trim().slice(0, 40);
     if(!nm) return { ok: false, error: TT('varian_nama_wajib', 'Nama varian wajib diisi.') };
-    let k = nm.toLowerCase();
-    if(seen.has(k)) return { ok: false, error: TT('varian_nama_dobel', 'Nama varian tidak boleh sama.') + ' (' + nm + ')' };
+    let k = _normVKey(nm);
+    if(seen.has(k)) return { ok: false, error: TT('varian_nama_dobel_menu', 'Nama varian sudah ada di menu ini. Edit varian yang lama saja, jangan buat baru.') + ' (' + nm + ')' };
     seen.add(k);
     let rawT = String(r && r.tambah !== undefined && r.tambah !== null ? r.tambah : '').trim();
     let tambah = 0;
@@ -7751,6 +7774,193 @@ function hitungLaporanBatalBos(list){
     perStaf: Object.values(perStafMap).sort(sortFn),
   };
 }
+function _normCurrencySimVarian(rawCur, kodeFallback){
+  let s = String(rawCur || '').trim().toUpperCase();
+  if(!s){
+    try{
+      if(typeof window.getMataUangSimbol === 'function') s = String(window.getMataUangSimbol(kodeFallback || KODE) || '').trim().toUpperCase();
+    }catch(_){}
+  }
+  if(!s){
+    try{
+      let loc = typeof window.localeNegaraWarung === 'function' ? window.localeNegaraWarung(kodeFallback || KODE) : '';
+      s = loc === 'id-ID' ? 'RP' : 'RM';
+    }catch(_){ s = 'RM'; }
+  }
+  if(s === 'IDR' || s === 'RP' || s === 'RUPIAH') return 'Rp';
+  if(s === 'MYR' || s === 'RM' || s === 'RINGGIT') return 'RM';
+  return s;
+}
+function _fmtUangVarian(nominal, curSim){
+  let n = Math.round((Number(nominal) || 0) * 100) / 100;
+  let sim = _normCurrencySimVarian(curSim);
+  if(sim === 'Rp'){
+    try{ return 'Rp ' + Math.round(n).toLocaleString('id-ID'); }catch(_){ return 'Rp ' + Math.round(n); }
+  }
+  let hasFrac = Math.abs(n - Math.round(n)) > 0.001;
+  try{
+    return sim + ' ' + n.toLocaleString('en-MY', { minimumFractionDigits: hasFrac ? 2 : 0, maximumFractionDigits: 2 });
+  }catch(_){
+    return sim + ' ' + (hasFrac ? n.toFixed(2) : Math.round(n));
+  }
+}
+function formatRingkasanUangTerpisahVarian(totalsByCurrency){
+  if(!totalsByCurrency || typeof totalsByCurrency !== 'object') return '-';
+  let keys = Object.keys(totalsByCurrency).filter(k => totalsByCurrency[k]);
+  if(!keys.length) return '-';
+  keys.sort((a, b) => (a === 'Rp' ? -1 : (b === 'Rp' ? 1 : a.localeCompare(b))));
+  return keys.map(k => _fmtUangVarian(totalsByCurrency[k].omzet, k)).join(' | ');
+}
+function hitungLaporanVarianBerbayarBos(ordersList, opts){
+  let opt = opts && typeof opts === 'object' ? opts : {};
+  let list = Array.isArray(ordersList) ? ordersList : [];
+  let menusArr = Array.isArray(opt.menus) ? opt.menus : (typeof db !== 'undefined' && Array.isArray(db.menus) ? db.menus : []);
+  let bahanArr = Array.isArray(opt.bahanRows) ? opt.bahanRows : (typeof stokBahanRows !== 'undefined' && Array.isArray(stokBahanRows) ? stokBahanRows : []);
+  let getVarsFn = typeof opt.getVarianList === 'function'
+    ? opt.getVarianList
+    : (mid) => (typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(mid, opt.kode || KODE) : []);
+  let normKey = (s) => (typeof window.normNamaVarian === 'function' ? window.normNamaVarian(s) : String(s || '').trim().toLowerCase().replace(/\s+/g, ' '));
+  let bahanById = new Map();
+  let bahanByName = new Map();
+  bahanArr.forEach(b => {
+    if(!b) return;
+    if(b.id) bahanById.set(String(b.id), b);
+    let nk = normKey(b.nama);
+    if(nk && !bahanByName.has(nk)) bahanByName.set(nk, b);
+  });
+  let map = {};
+  let totalsByCurrency = {};
+  list.forEach(o => {
+    if(!o || !o.varian) return;
+    let rawV = String(o.varian || '').trim();
+    if(!rawV) return;
+    let qty = Math.max(1, parseInt(o.qty, 10) || 1);
+    let curSim = _normCurrencySimVarian(o.mata_uang, o.kedai || opt.kode || KODE);
+    let menuId = String(o.menu_id || ((menusArr.find(m => m.n === o.menu || m.nama === o.menu) || {}).id || '')).trim();
+    let vList = menuId ? getVarsFn(menuId, o.kedai || opt.kode || KODE) : [];
+    let rawParts = [];
+    let exactMatch = vList.find(vv => normKey(vv.nama) === normKey(rawV));
+    if(exactMatch){
+      rawParts.push({ nama: exactMatch.nama, def: exactMatch });
+    }else{
+      let seenInOrder = new Set();
+      rawV.split(',').map(s => s.trim()).filter(Boolean).forEach(part => {
+        let pk = normKey(part);
+        if(!pk || seenInOrder.has(pk)) return;
+        seenInOrder.add(pk);
+        let foundV = vList.find(vv => normKey(vv.nama) === pk) || null;
+        rawParts.push({ nama: foundV ? foundV.nama : part, def: foundV });
+      });
+    }
+    rawParts.forEach(item => {
+      let key = normKey(item.nama) + '|' + curSim;
+      if(!map[key]){
+        map[key] = {
+          nama: item.nama,
+          curSim: curSim,
+          qty: 0,
+          omzet: 0,
+          modal: 0,
+          hasModal: true,
+          untung: 0,
+        };
+      }
+      let extraUnit = item.def ? (Number(item.def.tambah) || 0) : 0;
+      let extraOmzet = Math.round((extraUnit * qty) * 100) / 100;
+      map[key].qty += qty;
+      map[key].omzet = Math.round((map[key].omzet + extraOmzet) * 100) / 100;
+      let bList = (item.def && Array.isArray(item.def.bahan_list)) ? item.def.bahan_list : [];
+      if(!bList.length){
+        map[key].hasModal = false;
+      }else{
+        let unitModal = 0;
+        let allValid = true;
+        for(let bi = 0; bi < bList.length; bi++){
+          let bv = bList[bi];
+          let matchedB = (bv.bahan_id && bahanById.get(String(bv.bahan_id))) || bahanByName.get(normKey(bv.nama));
+          if(!matchedB || matchedB.harga_beli === null || matchedB.harga_beli === undefined || matchedB.harga_beli === '' || !Number.isFinite(Number(matchedB.harga_beli))){
+            allValid = false;
+            break;
+          }
+          let convQty = Number(bv.qty) || 0;
+          if(typeof konversiSatuanClient === 'function' && bv.satuan && matchedB.satuan){
+            let converted = konversiSatuanClient(convQty, bv.satuan, matchedB.satuan);
+            if(converted === null){
+              allValid = false;
+              break;
+            }
+            convQty = converted;
+          }
+          unitModal += convQty * Number(matchedB.harga_beli);
+        }
+        if(!allValid){
+          map[key].hasModal = false;
+        }else{
+          map[key].modal = Math.round((map[key].modal + (unitModal * qty)) * 100) / 100;
+        }
+      }
+      map[key].untung = map[key].hasModal
+        ? Math.round((map[key].omzet - map[key].modal) * 100) / 100
+        : map[key].omzet;
+      if(!totalsByCurrency[curSim]){
+        totalsByCurrency[curSim] = { curSim: curSim, omzet: 0, modal: 0, untung: 0, qty: 0 };
+      }
+      totalsByCurrency[curSim].qty += qty;
+      totalsByCurrency[curSim].omzet = Math.round((totalsByCurrency[curSim].omzet + extraOmzet) * 100) / 100;
+    });
+  });
+  let rows = Object.values(map).sort((a, b) => (b.omzet - a.omzet) || (b.qty - a.qty) || a.nama.localeCompare(b.nama));
+  rows.forEach(r => {
+    let tc = totalsByCurrency[r.curSim];
+    if(tc){
+      if(r.hasModal) tc.modal = Math.round((tc.modal + r.modal) * 100) / 100;
+      tc.untung = Math.round((tc.untung + r.untung) * 100) / 100;
+    }
+  });
+  return {
+    rows: rows,
+    totalsByCurrency: totalsByCurrency,
+    multiCurrency: Object.keys(totalsByCurrency).length > 1,
+    ringkasanText: formatRingkasanUangTerpisahVarian(totalsByCurrency),
+  };
+}
+function renderLaporanVarianBerbayarBos(hariList){
+  let el = document.getElementById('lapVarianBerbayarList');
+  if(!el) return;
+  let data = hitungLaporanVarianBerbayarBos(hariList);
+  if(!data.rows.length){
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_lap_varian_list', 'Belum ada penjualan varian berbayar pada periode ini.')) + '</div>';
+    return;
+  }
+  let headHtml = `<thead><tr style="text-align:left;border-bottom:1px solid var(--line-soft,#e5e7eb);font-size:12px">`
+    + `<th style="padding:6px 6px 6px 0">${esc(TT('lap_varian_col_nama','Nama Varian'))}</th>`
+    + `<th style="padding:6px;text-align:right">${esc(TT('lap_varian_col_laku','Jumlah Laku'))}</th>`
+    + `<th style="padding:6px;text-align:right">${esc(TT('lap_varian_col_omzet','Omzet Tambahan'))}</th>`
+    + `<th style="padding:6px;text-align:right">${esc(TT('lap_varian_col_modal','Modal Bahan'))}</th>`
+    + `<th style="padding:6px 0 6px 6px;text-align:right">${esc(TT('lap_varian_col_untung','Untung Varian'))}</th>`
+    + `</tr></thead>`;
+  let bodyHtml = data.rows.map(r => {
+    let modalStr = r.hasModal ? _fmtUangVarian(r.modal, r.curSim) : '-';
+    let untungStr = _fmtUangVarian(r.untung, r.curSim);
+    let omzetStr = _fmtUangVarian(r.omzet, r.curSim);
+    return `<tr style="border-bottom:1px solid var(--line-soft,#f1f5f9);font-size:12.5px">`
+      + `<td style="padding:7px 6px 7px 0;font-weight:600">${esc(r.nama)}${data.multiCurrency ? ` <small class="muted">(${esc(r.curSim)})</small>` : ''}</td>`
+      + `<td style="padding:7px 6px;text-align:right" class="num">${r.qty}x</td>`
+      + `<td style="padding:7px 6px;text-align:right" class="num">${esc(omzetStr)}</td>`
+      + `<td style="padding:7px 6px;text-align:right" class="num">${esc(modalStr)}</td>`
+      + `<td style="padding:7px 0 7px 6px;text-align:right;font-weight:700" class="num">${esc(untungStr)}</td>`
+      + `</tr>`;
+  }).join('');
+  let footerHtml = '';
+  if(data.multiCurrency){
+    footerHtml = `<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--surface-subtle,#f8fafc);font-size:12px"><b>${esc(data.ringkasanText)}</b><div class="muted" style="margin-top:3px">${esc(TT('lap_varian_multi_note','Omzet varian dipisah per mata uang toko (Rp dan RM tidak pernah dijumlahkan bersama).'))}</div></div>`;
+  }
+  el.innerHTML = `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">${headHtml}<tbody>${bodyHtml}</tbody></table></div>${footerHtml}`;
+}
+if(typeof window !== 'undefined'){
+  window.hitungLaporanVarianBerbayarBos = hitungLaporanVarianBerbayarBos;
+  window.formatRingkasanUangTerpisahVarian = formatRingkasanUangTerpisahVarian;
+}
 function hitungOmset(){
 let harga = {}, modal = {}; db.menus.forEach(m => { harga[m.n] = m.h || 0; modal[m.n] = m.modal || 0; });
 let isRentang = !!(tanggalDari && tanggalSampai); let hariIni = isRentang ? tanggalDari : (tanggalDipilih || tanggalJakartaHariIni(0)); let label = isRentang ? (tanggalDari + ' s/d ' + tanggalSampai) : hariIni;
@@ -7913,6 +8123,7 @@ document.getElementById('untungMenuList').innerHTML = untungArr.length ? untungA
   return `<div class="item"><div style="flex:1">${namaHtml}<br><small>${d.qty}x • ${FM(d.omset)} • ${TT('modal','Modal')} ${FM(d.modal)}</small><div class="bar-bg" style="margin-top:6px"><div class="bar-fill" style="width:${p}%"></div></div></div>${untungHtml}</div>`;
 }).join('') : '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_untung_menu_list','Belum ada data untung per menu pada periode ini.')) + '</div>';
 let untungText = untungArr.length ? 'Untung Per Menu:\n' + untungArr.slice(0, 5).map(([n, d]) => '- ' + n + ': ' + d.qty + 'x, ' + FM(d.untung)).join('\n') + '\n' : '';
+renderLaporanVarianBerbayarBos(hariList);
 let sepi = db.menus.filter(m => !hitungMenu[m.n]).map(m => m.n);
 document.getElementById('menuSepiList').innerHTML = sepi.length ? sepi.map(n => `<div class="item"><b>${esc(n)}</b><span class="muted">0x</span></div>`).join('') : '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_menu_sepi_list','Tidak ada menu sepi pada periode ini.')) + '</div>';
 let topStaf = Object.entries(hitungStaf).sort((a, b) => b[1] - a[1]).slice(0, 5); let maxS = topStaf.length ? Math.max(topStaf[0][1], 1) : 1;

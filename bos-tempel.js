@@ -719,6 +719,8 @@
       var bahanByName = {};
       bahanListDb.forEach(function(b){ bahanByName[_normName(b.nama)] = b; });
       var varians = [];
+      var dupRows = [];
+      var seenVarNorm = {};
       var missingBahan = [];
       var missingSeen = {};
       var badSeg = '';
@@ -743,6 +745,21 @@
           badSeg = seg;
           break;
         }
+        var vKeyNorm = (typeof window.normNamaVarian === 'function')
+          ? window.normNamaVarian(vNama)
+          : vNama.trim().toLowerCase().replace(/\s+/g, ' ');
+        if(seenVarNorm[vKeyNorm]){
+          dupRows.push({
+            no: row.no,
+            raw: (menu.n || menu.nama) + ': ' + seg,
+            ok: false,
+            status: 'error',
+            error: _t('td_err_varian_dobel_menu', 'Nama dobel di menu ini') + ': ' + vNama,
+            data: { menu_id: menu.id, menu_nama: menu.n || menu.nama, varians: [{ nama: vNama, tambah: hp.value }] }
+          });
+          continue;
+        }
+        seenVarNorm[vKeyNorm] = true;
         var vItem = { nama: vNama, tambah: hp.value };
         if(bracketBody){
           var bColon = bracketBody.indexOf(':');
@@ -797,12 +814,22 @@
         row.missingBahan = missingBahan;
         row.error = _t('td_err_varian_bahan_missing', 'Ada bahan varian yang belum dibuat')
           + ': ' + missingBahan.map(function(mb){ return mb.nama; }).join(', ');
-        return row;
+      }else{
+        row.ok = true;
+        row.status = 'ok';
       }
-      row.ok = true;
-      row.status = 'ok';
+      if(dupRows.length){
+        return { __multiRows: [row].concat(dupRows) };
+      }
       return row;
-    });
+    }).reduce(function(acc, item){
+      if(item && item.__multiRows){
+        item.__multiRows.forEach(function(mr){ acc.push(mr); });
+      }else if(item){
+        acc.push(item);
+      }
+      return acc;
+    }, []);
   }
 
   // 7. RESEP: Nasi Goreng: Beras 200 gram, Telur 1 pcs, Minyak 20 ml

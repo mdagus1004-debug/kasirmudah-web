@@ -2494,7 +2494,21 @@
       varian_bahan_ok_lbl:'Bahan tersedia',
       varian_buat_bahan_ok:'Bahan "{nama}" berjaya ditambah (belum dikira, harga beli boleh diisi nanti).',
       td_err_varian_bahan_missing:'Ada bahan varian yang belum dibuat',
-      catatan_lbl:'Nota'
+      catatan_lbl:'Nota',
+      varian_nama_dobel_menu:'Nama varian sudah ada di menu ini. Edit varian yang lama sahaja, jangan buat baharu.',
+      td_err_varian_dobel_menu:'Nama berganda di menu ini',
+      varian_catatan_warn_tpl:'Anda tulis {nama} di nota, tetapi varian berbayar {nama} belum ditanda. Harga belum tambah +{harga}. Mahu tanda varian berbayar sekarang?',
+      varian_catatan_ya_btn:'Ya, Tanda Varian + Harga',
+      varian_catatan_tidak_btn:'Tidak, Kekal Nota Sahaja',
+      dapur_cek_varian_belum_centang:'Semak, varian berbayar belum ditanda',
+      lap_varian_berbayar_judul:'Jualan Varian Berbayar',
+      lap_varian_col_nama:'Nama Varian',
+      lap_varian_col_laku:'Jumlah Laku',
+      lap_varian_col_omzet:'Jualan Tambahan',
+      lap_varian_col_modal:'Kos Bahan',
+      lap_varian_col_untung:'Untung Varian',
+      kosong_lap_varian_list:'Belum ada jualan varian berbayar pada tempoh ini.',
+      lap_varian_multi_note:'Jualan varian diasingkan ikut mata wang kedai (Rp dan RM tidak pernah dicampur bersama).'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("ms", DATA);

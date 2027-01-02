@@ -3059,9 +3059,14 @@ function pilihTipeOrderKasir(t){
   simpanCartKasirLokal();
   renderOrderKasir();
 }
-let _varianKasirState = { menuId: '', vars: [], selected: new Set(), baseHarga: 0, baseAsli: 0, factor: 1 };
+let _varianKasirState = { menuId: '', vars: [], selected: new Set(), baseHarga: 0, baseAsli: 0, factor: 1, pendingMatches: [] };
 function getVarianForMenuKasir(menuId){
   return typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(menuId, KODE) : [];
+}
+function sembunyiWarnVarianKasir(){
+  _varianKasirState.pendingMatches = [];
+  let box = document.getElementById('varianKasirWarnBox');
+  if(box){ box.style.display = 'none'; box.innerHTML = ''; }
 }
 function _updateTotalVarianKasir(){
   let sumExtra = 0;
@@ -3082,6 +3087,7 @@ function _updateTotalVarianKasir(){
 function toggleVarianKasirCheck(vi, checked){
   if(checked) _varianKasirState.selected.add(vi);
   else _varianKasirState.selected.delete(vi);
+  sembunyiWarnVarianKasir();
   _updateTotalVarianKasir();
 }
 function bukaVarianKasir(m, vars){
@@ -3094,7 +3100,8 @@ function bukaVarianKasir(m, vars){
     selected: new Set(),
     baseHarga: Number(hd.hAkhir) || 0,
     baseAsli: Number(m.h) || 0,
-    factor: factor
+    factor: factor,
+    pendingMatches: []
   };
   let title = document.getElementById('varianKasirTitle');
   if(title) title.innerText = m.n + ' • ' + TT('pilih_varian_berbayar','Pilih Varian Berbayar');
@@ -3105,6 +3112,7 @@ function bukaVarianKasir(m, vars){
     inpC.value = '';
     inpC.placeholder = TT('catatan_pesanan_ph','Catatan Pesanan (tulis bebas)');
   }
+  sembunyiWarnVarianKasir();
   let lblM = document.getElementById('varianKasirLblHargaMenu');
   let lblE = document.getElementById('varianKasirLblTambahan');
   let lblT = document.getElementById('varianKasirLblTotal');
@@ -3127,11 +3135,13 @@ function bukaVarianKasir(m, vars){
   if(mod){ mod.style.display = 'flex'; mod.classList.add('open'); }
 }
 function tutupVarianKasir(){
-  _varianKasirState = { menuId: '', vars: [], selected: new Set(), baseHarga: 0, baseAsli: 0, factor: 1 };
+  _varianKasirState = { menuId: '', vars: [], selected: new Set(), baseHarga: 0, baseAsli: 0, factor: 1, pendingMatches: [] };
+  let box = document.getElementById('varianKasirWarnBox');
+  if(box){ box.style.display = 'none'; box.innerHTML = ''; }
   let mod = document.getElementById('modalVarianKasir');
   if(mod){ mod.style.display = 'none'; mod.classList.remove('open'); }
 }
-function konfirmasiVarianKasir(){
+function _commitVarianKasir(){
   let id = _varianKasirState.menuId;
   if(!id){ tutupVarianKasir(); return; }
   let chosenList = [];
@@ -3151,6 +3161,62 @@ function konfirmasiVarianKasir(){
   };
   tutupVarianKasir();
   tambahKeranjangKasir(id, vObj);
+}
+function terimaVarianDariCatatanKasir(){
+  let matches = Array.isArray(_varianKasirState.pendingMatches) ? _varianKasirState.pendingMatches : [];
+  if(!matches.length){ sembunyiWarnVarianKasir(); return; }
+  let matchedNames = [];
+  matches.forEach(function(m){
+    if(typeof m.index === 'number' && m.index >= 0 && m.index < _varianKasirState.vars.length){
+      _varianKasirState.selected.add(m.index);
+      let cb = document.querySelector('#varianKasirList input[data-varian-idx="' + m.index + '"]');
+      if(cb) cb.checked = true;
+    }
+    if(m.matchedText) matchedNames.push(m.matchedText);
+    else if(m.nama) matchedNames.push(m.nama);
+  });
+  let inpC = document.getElementById('varianKasirCatatan');
+  if(inpC && typeof window.hapusNamaVarianDariCatatan === 'function'){
+    inpC.value = window.hapusNamaVarianDariCatatan(inpC.value, matchedNames);
+  }
+  sembunyiWarnVarianKasir();
+  _updateTotalVarianKasir();
+}
+function lanjutTanpaVarianCatatanKasir(){
+  _commitVarianKasir();
+}
+function konfirmasiVarianKasir(){
+  let id = _varianKasirState.menuId;
+  if(!id){ tutupVarianKasir(); return; }
+  let chosenList = [];
+  _varianKasirState.vars.forEach(function(v, vi){
+    if(_varianKasirState.selected.has(vi)) chosenList.push(v.nama);
+  });
+  let inpC = document.getElementById('varianKasirCatatan');
+  let catatan = inpC ? String(inpC.value || '').trim().slice(0, 120) : '';
+  if(catatan && typeof window.cariVarianDiCatatan === 'function'){
+    let matches = window.cariVarianDiCatatan(catatan, _varianKasirState.vars, chosenList);
+    if(matches.length){
+      _varianKasirState.pendingMatches = matches;
+      let f = _varianKasirState.factor || 1;
+      let nmTxt = matches.map(function(m){ return m.nama; }).join(', ');
+      let sumMatchExtra = Math.round(matches.reduce(function(a, m){ return a + ((Number(m.tambah) || 0) * f); }, 0) * 100) / 100;
+      let msg = TT('varian_catatan_warn_tpl', 'Kamu tulis {nama} di catatan, tapi varian berbayar {nama} belum dicentang. Harga belum tambah +{harga}. Mau centang varian berbayar sekarang?')
+        .replace(/\{nama\}/g, nmTxt)
+        .replace(/\{harga\}/g, FM(sumMatchExtra));
+      let box = document.getElementById('varianKasirWarnBox');
+      if(box){
+        box.innerHTML = `<div style="font-weight:700;margin-bottom:8px">⚠ ${esc(msg)}</div>`
+          + `<div class="row" style="gap:6px;flex-wrap:wrap">`
+          + `<button type="button" id="btnYaVarianCatatanKasir" class="btn-primary" style="flex:1;min-height:36px;font-size:12px" onclick="terimaVarianDariCatatanKasir()">${esc(TT('varian_catatan_ya_btn', 'Ya, Centang Varian + Harga'))}</button>`
+          + `<button type="button" id="btnTidakVarianCatatanKasir" class="btn-ghost" style="flex:1;min-height:36px;font-size:12px;background:#fff" onclick="lanjutTanpaVarianCatatanKasir()">${esc(TT('varian_catatan_tidak_btn', 'Tidak, Tetap Catatan Saja'))}</button>`
+          + `</div>`;
+        box.style.display = 'block';
+        return;
+      }
+    }
+  }
+  _commitVarianKasir();
 }
 function tambahVarianKasir(id, vi){
   let m = db.menus.find(x => x.id === id); if(!m) return;

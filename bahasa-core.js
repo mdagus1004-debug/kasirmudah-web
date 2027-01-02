@@ -1392,6 +1392,97 @@
     if(b === 'en') return ['Spicy', 'Not Spicy', 'Less Sugar', 'No Ice', 'Hot', 'Sauce Aside'];
     return ['Pedas', 'Tidak Pedas', 'Kurang Manis', 'Tanpa Es', 'Panas', 'Pisah Sambal'];
   }
+  function normNamaVarian(s){
+    return String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+  function _escapeRegexVarian(s){
+    return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+  function _isNegatedBeforeMatch(catatanLower, matchStart){
+    var before = String(catatanLower || '').slice(0, matchStart).replace(/[\s:;,.\-–—/+]+$/g, '').trim();
+    if(!before) return false;
+    var negPhrases = [
+      'jangan tambah', 'tidak tambah', 'tak tambah', 'tanpa tambah',
+      'jangan pakai', 'tidak pakai', 'tak pakai', 'tanpa pakai',
+      'tak mahu', 'tak nak', 'tidak mahu', 'tidak mau', 'jangan kasih',
+      'do not add', 'dont add', "don't add", 'no extra', 'without extra',
+      'jangan', 'tanpa', 'tidak', 'tak', 'no', 'without', 'skip', 'kurang', 'tiada', 'bukan', 'ga', 'gak', 'nggak', 'ngga'
+    ];
+    for(var i = 0; i < negPhrases.length; i++){
+      var np = negPhrases[i];
+      if(before === np) return true;
+      if(before.length > np.length && before.slice(-(np.length + 1)) === (' ' + np)) return true;
+      var reSep = new RegExp('(?:^|[\\s,;:.()\\/+\\-])' + _escapeRegexVarian(np) + '$');
+      if(reSep.test(before)) return true;
+    }
+    return false;
+  }
+  function cariVarianDiCatatan(catatan, varsList, alreadySelectedNames){
+    var raw = String(catatan || '').trim();
+    if(!raw || !Array.isArray(varsList) || !varsList.length) return [];
+    var normText = raw.toLowerCase();
+    var selectedSet = {};
+    if(Array.isArray(alreadySelectedNames)){
+      alreadySelectedNames.forEach(function(n){
+        var k = normNamaVarian(n);
+        if(k) selectedSet[k] = true;
+      });
+    }else if(typeof alreadySelectedNames === 'string' && alreadySelectedNames.trim()){
+      alreadySelectedNames.split(',').forEach(function(n){
+        var k = normNamaVarian(n);
+        if(k) selectedSet[k] = true;
+      });
+    }
+    var found = [];
+    for(var i = 0; i < varsList.length; i++){
+      var v = varsList[i];
+      if(!v || !v.nama) continue;
+      var vNorm = normNamaVarian(v.nama);
+      if(!vNorm || selectedSet[vNorm]) continue;
+      var parts = vNorm.split(' ').map(_escapeRegexVarian);
+      var re = new RegExp('(^|[\\s,.;:/()+\\-])(' + parts.join('\\s+') + ')(?=$|[\\s,.;:/()+\\-])', 'gi');
+      var m;
+      var matchedPositive = '';
+      while((m = re.exec(normText)) !== null){
+        var prefixLen = m[1] ? m[1].length : 0;
+        var startIdx = m.index + prefixLen;
+        if(!_isNegatedBeforeMatch(normText, startIdx)){
+          matchedPositive = raw.slice(startIdx, startIdx + m[2].length);
+          break;
+        }
+      }
+      if(matchedPositive){
+        found.push({
+          index: i,
+          id: v.id || '',
+          nama: String(v.nama),
+          tambah: Number(v.tambah) || 0,
+          matchedText: matchedPositive
+        });
+      }
+    }
+    return found;
+  }
+  function hapusNamaVarianDariCatatan(catatan, matchedNames){
+    var text = String(catatan || '');
+    if(!text.trim() || !Array.isArray(matchedNames) || !matchedNames.length) return text.trim();
+    matchedNames.forEach(function(nm){
+      var vNorm = normNamaVarian(nm);
+      if(!vNorm) return;
+      var parts = vNorm.split(' ').map(_escapeRegexVarian);
+      var re = new RegExp('(^|[\\s,.;:/()+\\-])(' + parts.join('\\s+') + ')(?=$|[\\s,.;:/()+\\-])', 'gi');
+      text = text.replace(re, function(full, lead){
+        return lead || '';
+      });
+    });
+    text = text
+      .replace(/\s*,\s*,+/g, ', ')
+      .replace(/^[\s,.;:/+\-]+|[\s,.;:/+\-]+$/g, '')
+      .replace(/\s{2,}/g, ' ')
+      .replace(/\s+,/g, ',')
+      .trim();
+    return text;
+  }
   window.parseMenuVarianString = parseMenuVarianString;
   window.formatMenuVarianString = formatMenuVarianString;
   window.getMenuVarianMap = getMenuVarianMap;
@@ -1401,6 +1492,9 @@
   window.getMenuVarianList = getMenuVarianList;
   window.makeVarianId = makeVarianId;
   window.getQuickNotes = getQuickNotes;
+  window.normNamaVarian = normNamaVarian;
+  window.cariVarianDiCatatan = cariVarianDiCatatan;
+  window.hapusNamaVarianDariCatatan = hapusNamaVarianDariCatatan;
 
   // ---------- ORDER METADATA (CATATAN / VARIAN / TIPE / SOURCE / PAYMENT CLAIM / GRUP NOTA) ----------
   function parseOrderMeta(rawItems){

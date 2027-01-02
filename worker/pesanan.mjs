@@ -131,6 +131,52 @@ function computeServerOrderPricing({ menuRow, qty, itemsStr, meja, pajakCfg, men
   };
 }
 
+function extractVariantBahanNeedsServer({ menuId, qty, varianStr, menuOpsiMap }) {
+  const rawV = String(varianStr || '').trim();
+  const menuKey = String(menuId || '').trim();
+  if (!rawV || !menuKey || !menuOpsiMap || typeof menuOpsiMap !== 'object') return [];
+  if (!Object.prototype.hasOwnProperty.call(menuOpsiMap, menuKey)) return [];
+  const safeQty = Math.max(1, parseInt(qty, 10) || 1);
+  const list = parseMenuVarianListServer(menuOpsiMap[menuKey]);
+  if (!list.length) return [];
+  const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const wantedNorm = norm(rawV);
+  const matchedVars = [];
+  const exact = list.find((item) => norm(item.nama) === wantedNorm);
+  if (exact) {
+    matchedVars.push(exact);
+  } else {
+    const parts = rawV.split(',').map((p) => norm(p)).filter(Boolean);
+    const seen = new Set();
+    for (const part of parts) {
+      if (seen.has(part)) continue;
+      const found = list.find((item) => norm(item.nama) === part);
+      if (found) {
+        seen.add(part);
+        matchedVars.push(found);
+      }
+    }
+  }
+  const out = [];
+  for (const v of matchedVars) {
+    if (!Array.isArray(v.bahan_list) || !v.bahan_list.length) continue;
+    for (const b of v.bahan_list) {
+      if (!b || !b.nama) continue;
+      const qtyPer = Number(b.qty) || 0;
+      if (!Number.isFinite(qtyPer) || qtyPer <= 0) continue;
+      out.push({
+        bahan_id: b.bahan_id ? String(b.bahan_id).trim() : '',
+        nama: String(b.nama).trim(),
+        qtyPer,
+        qtyTotal: qtyPer * safeQty,
+        satuan: String(b.satuan || '').trim(),
+        varianNama: String(v.nama || '').trim(),
+      });
+    }
+  }
+  return out;
+}
+
 function isExactSen(a, b) {
   const na = Number(a);
   const nb = Number(b);
@@ -610,4 +656,5 @@ export {
   parseTableGroupRow,
   listActiveTableGroups,
   dissolveEmptyTableGroups,
+  extractVariantBahanNeedsServer,
 };

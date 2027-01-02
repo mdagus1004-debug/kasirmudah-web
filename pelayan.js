@@ -1018,9 +1018,14 @@ function pilihTipeOrder(t){
   simpanCartLokal();
   renderPelayan();
 }
-let _varianPelayanState = { menuId: '', vars: [], selected: new Set(), baseHarga: 0, baseAsli: 0 };
+let _varianPelayanState = { menuId: '', vars: [], selected: new Set(), baseHarga: 0, baseAsli: 0, pendingMatches: [] };
 function getVarianForMenuPelayan(menuId){
   return typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(menuId, KODE) : [];
+}
+function sembunyiWarnVarianPelayan(){
+  _varianPelayanState.pendingMatches = [];
+  let box = document.getElementById('varianPelayanWarnBox');
+  if(box){ box.style.display = 'none'; box.innerHTML = ''; }
 }
 function _updateTotalVarianPelayan(){
   let sumExtra = 0;
@@ -1040,6 +1045,7 @@ function _updateTotalVarianPelayan(){
 function toggleVarianPelayanCheck(vi, checked){
   if(checked) _varianPelayanState.selected.add(vi);
   else _varianPelayanState.selected.delete(vi);
+  sembunyiWarnVarianPelayan();
   _updateTotalVarianPelayan();
 }
 function bukaVarianPelayan(m, vars){
@@ -1049,7 +1055,8 @@ function bukaVarianPelayan(m, vars){
     vars: Array.isArray(vars) ? vars : [],
     selected: new Set(),
     baseHarga: Number(hd.hAkhir) || 0,
-    baseAsli: Number(m.h) || 0
+    baseAsli: Number(m.h) || 0,
+    pendingMatches: []
   };
   let title = document.getElementById('varianModalTitle');
   if(title) title.innerText = m.n + ' • ' + TT('pilih_varian_berbayar','Pilih Varian Berbayar');
@@ -1060,6 +1067,7 @@ function bukaVarianPelayan(m, vars){
     inpC.value = '';
     inpC.placeholder = TT('catatan_pesanan_ph','Catatan Pesanan (tulis bebas)');
   }
+  sembunyiWarnVarianPelayan();
   let lblM = document.getElementById('varianPelayanLblHargaMenu');
   let lblE = document.getElementById('varianPelayanLblTambahan');
   let lblT = document.getElementById('varianPelayanLblTotal');
@@ -1080,12 +1088,14 @@ function bukaVarianPelayan(m, vars){
   _tulisPelayanView({ modal: { type: 'varian', menuId: m.id } });
 }
 function tutupVarianPelayan(){
-  _varianPelayanState = { menuId: '', vars: [], selected: new Set(), baseHarga: 0, baseAsli: 0 };
+  _varianPelayanState = { menuId: '', vars: [], selected: new Set(), baseHarga: 0, baseAsli: 0, pendingMatches: [] };
+  let box = document.getElementById('varianPelayanWarnBox');
+  if(box){ box.style.display = 'none'; box.innerHTML = ''; }
   let mod = document.getElementById('modalVarianPelayan');
   if(mod) mod.classList.remove('open');
   _tulisPelayanView({ modal: null });
 }
-function konfirmasiVarianPelayan(){
+function _commitVarianPelayan(){
   let id = _varianPelayanState.menuId;
   if(!id){ tutupVarianPelayan(); return; }
   let chosenList = [];
@@ -1105,6 +1115,61 @@ function konfirmasiVarianPelayan(){
   };
   tutupVarianPelayan();
   tambahKeranjang(id, vObj);
+}
+function terimaVarianDariCatatanPelayan(){
+  let matches = Array.isArray(_varianPelayanState.pendingMatches) ? _varianPelayanState.pendingMatches : [];
+  if(!matches.length){ sembunyiWarnVarianPelayan(); return; }
+  let matchedNames = [];
+  matches.forEach(function(m){
+    if(typeof m.index === 'number' && m.index >= 0 && m.index < _varianPelayanState.vars.length){
+      _varianPelayanState.selected.add(m.index);
+      let cb = document.querySelector('#varianModalList input[data-varian-idx="' + m.index + '"]');
+      if(cb) cb.checked = true;
+    }
+    if(m.matchedText) matchedNames.push(m.matchedText);
+    else if(m.nama) matchedNames.push(m.nama);
+  });
+  let inpC = document.getElementById('varianPelayanCatatan');
+  if(inpC && typeof window.hapusNamaVarianDariCatatan === 'function'){
+    inpC.value = window.hapusNamaVarianDariCatatan(inpC.value, matchedNames);
+  }
+  sembunyiWarnVarianPelayan();
+  _updateTotalVarianPelayan();
+}
+function lanjutTanpaVarianCatatanPelayan(){
+  _commitVarianPelayan();
+}
+function konfirmasiVarianPelayan(){
+  let id = _varianPelayanState.menuId;
+  if(!id){ tutupVarianPelayan(); return; }
+  let chosenList = [];
+  _varianPelayanState.vars.forEach(function(v, vi){
+    if(_varianPelayanState.selected.has(vi)) chosenList.push(v.nama);
+  });
+  let inpC = document.getElementById('varianPelayanCatatan');
+  let catatan = inpC ? String(inpC.value || '').trim().slice(0, 120) : '';
+  if(catatan && typeof window.cariVarianDiCatatan === 'function'){
+    let matches = window.cariVarianDiCatatan(catatan, _varianPelayanState.vars, chosenList);
+    if(matches.length){
+      _varianPelayanState.pendingMatches = matches;
+      let nmTxt = matches.map(function(m){ return m.nama; }).join(', ');
+      let sumMatchExtra = Math.round(matches.reduce(function(a, m){ return a + (Number(m.tambah) || 0); }, 0) * 100) / 100;
+      let msg = TT('varian_catatan_warn_tpl', 'Kamu tulis {nama} di catatan, tapi varian berbayar {nama} belum dicentang. Harga belum tambah +{harga}. Mau centang varian berbayar sekarang?')
+        .replace(/\{nama\}/g, nmTxt)
+        .replace(/\{harga\}/g, FM(sumMatchExtra));
+      let box = document.getElementById('varianPelayanWarnBox');
+      if(box){
+        box.innerHTML = `<div style="font-weight:700;margin-bottom:8px">⚠ ${esc(msg)}</div>`
+          + `<div class="row" style="gap:6px;flex-wrap:wrap">`
+          + `<button type="button" id="btnYaVarianCatatanPelayan" class="btn-primary" style="flex:1;min-height:36px;font-size:12px" onclick="terimaVarianDariCatatanPelayan()">${esc(TT('varian_catatan_ya_btn', 'Ya, Centang Varian + Harga'))}</button>`
+          + `<button type="button" id="btnTidakVarianCatatanPelayan" class="btn-ghost" style="flex:1;min-height:36px;font-size:12px;background:#fff" onclick="lanjutTanpaVarianCatatanPelayan()">${esc(TT('varian_catatan_tidak_btn', 'Tidak, Tetap Catatan Saja'))}</button>`
+          + `</div>`;
+        box.style.display = 'block';
+        return;
+      }
+    }
+  }
+  _commitVarianPelayan();
 }
 function tambahVarianPelayan(id, vi){
   let m = db.menus.find(x => x.id === id); if(!m) return;
