@@ -495,6 +495,47 @@
     });
   };
 
+  function matchOfflineEntryId(entry, targetId){
+    var tid = String(targetId || '').trim();
+    if(!tid || !entry || typeof entry !== 'object') return false;
+    var qid = entry._qid ? String(entry._qid).trim() : '';
+    var rid = entry.rowId ? String(entry.rowId).trim() : '';
+    var ordRid = (entry.order && typeof entry.order === 'object' && entry.order._rowId) ? String(entry.order._rowId).trim() : '';
+    return qid === tid || rid === tid || ordRid === tid;
+  }
+
+  window.resetRetryOfflineItem = function(targetId){
+    var tid = String(targetId || '').trim();
+    if(!tid) return false;
+    var q = getQ();
+    if(!q.length) return false;
+    var kode = currentKode();
+    var changed = false;
+    var matchedRowId = '';
+    var matchedKode = kode;
+    for(var i = 0; i < q.length; i++){
+      var entry = q[i];
+      if(!entry || !matchOfflineEntryId(entry, tid)) continue;
+      var entryKode = entry.kedai ? String(entry.kedai).trim().toUpperCase() : kode;
+      if(kode && entry.kedai && entryKode !== kode) continue;
+      entry.retries = 0;
+      entry.nextRetryAt = 0;
+      entry.backoffMs = 0;
+      delete entry.lastError;
+      matchedRowId = entry.rowId || (entry.order && entry.order._rowId) || '';
+      matchedKode = entryKode;
+      changed = true;
+      break;
+    }
+    if(!changed) return false;
+    setQ(q);
+    if(matchedRowId){
+      setStatusOrderLokal(matchedRowId, 'menunggu', { error: '', retries: 0 }, matchedKode);
+    }
+    emitOfflineUpdated({ action: 'retry_reset', id: tid, rowId: matchedRowId });
+    return true;
+  };
+
   window.syncOffline = async function(kirimFn, opts){
     if(_syncing) return 0;
     var q = getQ();
@@ -502,6 +543,7 @@
     if(typeof navigator !== 'undefined' && navigator.onLine === false) return 0;
     _syncing = true;
     var respectBackoff = Boolean(opts && opts.respectBackoff);
+    var onlyId = (opts && opts.onlyId) ? String(opts.onlyId).trim() : '';
     try{
       var kode = currentKode();
       var sisa = [];
@@ -516,8 +558,12 @@
           sisa.push(entry);
           continue;
         }
+        if(onlyId && !matchOfflineEntryId(entry, onlyId)){
+          sisa.push(entry);
+          continue;
+        }
         var curRetries = Number(entry && entry.retries) || 0;
-        if(respectBackoff && (curRetries >= MAX_AUTO_RETRIES || (entry && entry.nextRetryAt && now < entry.nextRetryAt))){
+        if(!onlyId && respectBackoff && (curRetries >= MAX_AUTO_RETRIES || (entry && entry.nextRetryAt && now < entry.nextRetryAt))){
           sisa.push(entry);
           continue;
         }

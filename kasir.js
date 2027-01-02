@@ -644,9 +644,66 @@ function isSudahAdaErr(err){
   if(!err) return false;
   return err.code === 409 || err.status === 409 || /already exists|duplicate|requested id/i.test(String(err.message || err || ''));
 }
+let _retryingOfflineIds = new Set();
+function getLangTokoKasir(){
+  var raw = '';
+  try{
+    if(typeof window.getBahasa === 'function') raw = window.getBahasa();
+    else if(typeof localStorage !== 'undefined') raw = localStorage.getItem('bahasa_hp') || '';
+  }catch(_){}
+  var s = String(raw || '').trim().toLowerCase();
+  if(s === 'id' || s.indexOf('id-') === 0 || s.indexOf('id_') === 0) return 'id';
+  if(s === 'en' || s.indexOf('en-') === 0 || s.indexOf('en_') === 0) return 'en';
+  if(s === 'ms' || s.indexOf('ms-') === 0 || s.indexOf('ms_') === 0) return 'ms';
+  return 'ms';
+}
+function getPesanOfflineKasir(kind, count){
+  var lang = getLangTokoKasir();
+  var n = Number(count) || 0;
+  var table = {
+    retry_btn: { id: 'Kirim Ulang', ms: 'Hantar Semula', en: 'Retry' },
+    queue_missing: {
+      id: 'Data antrian tidak tersedia — buat ulang manual',
+      ms: 'Data giliran tidak tersedia — buat semula secara manual',
+      en: 'Queue data not available — recreate manually'
+    },
+    beforeunload: {
+      id: 'Ada ' + n + ' order belum terkirim ke server. Jangan tutup dulu, tunggu internet kembali atau tekan Kirim Ulang.',
+      ms: 'Ada ' + n + ' pesanan belum dihantar ke server. Jangan tutup dulu, tunggu internet kembali atau tekan Hantar Semula.',
+      en: 'There are ' + n + ' orders not sent to server yet. Do not close yet, wait for internet or press Retry.'
+    },
+    badge_gagal: { id: 'Gagal', ms: 'Gagal', en: 'Failed' },
+    badge_wait: { id: 'Menunggu koneksi', ms: 'Menunggu sambungan', en: 'Waiting for connection' },
+    badge_conflict: { id: 'Dilewati (server lebih baru)', ms: 'Dilangkau (pelayan lebih baharu)', en: 'Skipped (server is newer)' },
+    sync_sent: {
+      id: n + ' order offline terkirim.',
+      ms: n + ' pesanan luar talian dihantar.',
+      en: n + ' offline orders sent.'
+    },
+    retry_offline: {
+      id: 'Tidak ada koneksi internet. Sambungkan internet lalu tekan Kirim Ulang.',
+      ms: 'Tiada sambungan internet. Sambungkan internet lalu tekan Hantar Semula.',
+      en: 'No internet connection. Reconnect and press Retry.'
+    },
+    retry_no_token: {
+      id: 'Sesi kasir habis. Masuk ulang untuk mengirim order offline.',
+      ms: 'Sesi juruwang tamat. Log masuk semula untuk menghantar pesanan luar talian.',
+      en: 'Cashier session expired. Sign in again to send offline orders.'
+    },
+    retry_failed: {
+      id: 'Gagal mengirim ulang. Coba lagi sebentar.',
+      ms: 'Gagal menghantar semula. Cuba lagi sebentar.',
+      en: 'Failed to retry. Please try again shortly.'
+    }
+  };
+  var entry = table[kind];
+  if(!entry) return '';
+  return entry[lang] || entry.ms;
+}
 async function syncOfflineKasir(ev){
-  if(!window.syncOffline || !getShopToken()) return;
+  if(!window.syncOffline || !getShopToken()) return 0;
   var respectBackoff = !!(ev && ev.detail && ev.detail.respectBackoff);
+  var onlyId = (ev && ev.detail && ev.detail.onlyId) ? String(ev.detail.onlyId).trim() : '';
   var n = await window.syncOffline(async function(item){
     var targetCol = item && (item._col || item.col);
     if(item && item._type === 'upd'){
@@ -683,9 +740,65 @@ async function syncOfflineKasir(ev){
       return true;
     }
     return false;
-  }, { respectBackoff: respectBackoff });
-  if(n > 0){ setMsgKasir(n + ' order offline terkirim.', false); await loadAll(renderKasir); }
+  }, { respectBackoff: respectBackoff, onlyId: onlyId });
+  if(n > 0){ setMsgKasir(getPesanOfflineKasir('sync_sent', n), false); await loadAll(renderKasir); }
+  return n;
 }
+async function kirimUlangOrderOffline(targetId, btnEl){
+  var tid = String(targetId || '').trim();
+  if(!tid || _retryingOfflineIds.has(tid)) return 0;
+  if(btnEl && btnEl.disabled) return 0;
+  if(typeof navigator !== 'undefined' && navigator.onLine === false){
+    setMsgKasir(getPesanOfflineKasir('retry_offline'), true);
+    return 0;
+  }
+  if(!getShopToken()){
+    setMsgKasir(getPesanOfflineKasir('retry_no_token'), true);
+    return 0;
+  }
+  _retryingOfflineIds.add(tid);
+  if(btnEl) btnEl.disabled = true;
+  try{
+    var resetOk = (typeof window.resetRetryOfflineItem === 'function')
+      ? window.resetRetryOfflineItem(tid)
+      : false;
+    if(!resetOk){
+      setMsgKasir(getPesanOfflineKasir('queue_missing'), true);
+      if(_loadedOnceKasir) renderKasir();
+      return 0;
+    }
+    var n = await syncOfflineKasir({ detail: { respectBackoff: false, onlyId: tid } });
+    if(n === 0 && typeof window.getOfflineQueue === 'function'){
+      var qLeft = window.getOfflineQueue(KODE).find(function(it){
+        if(!it) return false;
+        var qid = it._qid ? String(it._qid).trim() : '';
+        var rid = it.rowId ? String(it.rowId).trim() : '';
+        var ordRid = (it.order && it.order._rowId) ? String(it.order._rowId).trim() : '';
+        return qid === tid || rid === tid || ordRid === tid;
+      });
+      if(qLeft && (Number(qLeft.retries) || 0) > 0){
+        setMsgKasir(qLeft.lastError || getPesanOfflineKasir('retry_failed'), true);
+      }
+    }
+    return n;
+  }finally{
+    _retryingOfflineIds.delete(tid);
+    if(btnEl && btnEl.isConnected) btnEl.disabled = false;
+    try{ if(_loadedOnceKasir) renderKasir(); }catch(_){}
+  }
+}
+window.kirimUlangOrderOffline = kirimUlangOrderOffline;
+function onBeforeUnloadOfflineKasir(e){
+  try{
+    var count = (typeof window.jumlahOffline === 'function') ? (Number(window.jumlahOffline()) || 0) : 0;
+    if(count <= 0) return;
+    var msg = getPesanOfflineKasir('beforeunload', count);
+    if(e && typeof e.preventDefault === 'function') e.preventDefault();
+    if(e) e.returnValue = msg;
+    return msg;
+  }catch(_){}
+}
+window.addEventListener('beforeunload', onBeforeUnloadOfflineKasir);
 window.addEventListener('km-sync', syncOfflineKasir);
 window.addEventListener('km-offline-updated', function(){ try{ if(_loadedOnceKasir) renderKasir(); }catch(_){} });
 
@@ -3569,6 +3682,8 @@ function renderKasir(){
     let badgeSt = retries >= maxRetries ? 'gagal' : 'menunggu';
     offlineItems.push({
       id: rid,
+      qid: it._qid || '',
+      retries: retries,
       meja: ord.meja || '-',
       menu: ord.menu || '-',
       qty: ord.qty || 1,
@@ -3618,14 +3733,16 @@ function renderKasir(){
       let qIt = o.id ? offlineById[o.id] : null;
       let statusBadge = '';
       if(stInfo && stInfo.status === 'konflik'){
-        statusBadge = ' <span class="tag status-badge-err">Dilewati (server lebih baru)</span>';
+        statusBadge = ' <span class="tag status-badge-err">' + esc(getPesanOfflineKasir('badge_conflict')) + '</span>';
       }else if(qIt){
         let qRetries = Number(qIt.retries) || 0;
+        let qTid = String(qIt._qid || qIt.rowId || o.id || '').trim();
+        let retryDisabled = _retryingOfflineIds.has(qTid) ? ' disabled' : '';
         statusBadge = qRetries >= maxRetries
-          ? ` <span class="tag status-badge-err">Gagal</span>${qIt.lastError ? ' <span class="muted">(' + esc(qIt.lastError) + ')</span>' : ''}`
-          : ' <span class="tag status-badge-wait">Menunggu koneksi</span>';
+          ? ` <span class="tag status-badge-err">${esc(getPesanOfflineKasir('badge_gagal'))}</span>${qIt.lastError ? ' <span class="muted">(' + esc(qIt.lastError) + ')</span>' : ''}${qTid ? ` <button type="button" class="btn-ghost" style="min-height:28px;padding:2px 8px;font-size:11.5px;margin-left:4px"${retryDisabled} onclick="event.stopPropagation();kirimUlangOrderOffline('${escAttr(qTid)}',this)">${esc(getPesanOfflineKasir('retry_btn'))}</button>` : ''}`
+          : ` <span class="tag status-badge-wait">${esc(getPesanOfflineKasir('badge_wait'))}</span>`;
       }else if(stInfo && stInfo.status === 'gagal'){
-        statusBadge = ` <span class="tag status-badge-err">Gagal</span>${stInfo.error ? ' <span class="muted">(' + esc(stInfo.error) + ')</span>' : ''}`;
+        statusBadge = ` <span class="tag status-badge-err">${esc(getPesanOfflineKasir('badge_gagal'))}</span>${stInfo.error ? ' <span class="muted">(' + esc(stInfo.error) + ')</span>' : ''} <span class="muted">${esc(getPesanOfflineKasir('queue_missing'))}</span>`;
       }
       let grpForCard = getActiveGroupByMeja(meja);
       let asalMejaBadge = (grpForCard && grpForCard.meja_utama === meja && o.meja) ? ` <span class="tag">${esc(o.meja)}</span>` : '';
@@ -3703,19 +3820,33 @@ function renderKasir(){
     `</div>`;
   }).join('');
   let offlineHtml = offlineItems.map(it => {
-    let isErr = it.delivery === 'gagal';
+    let isErr = it.delivery === 'gagal' && (Number(it.retries) || 0) >= maxRetries;
+    let qTid = String(it.qid || it.id || '').trim();
+    let retryDisabled = _retryingOfflineIds.has(qTid) ? ' disabled' : '';
     let badge = isErr
-      ? '<span class="tag status-badge-err">Gagal</span>'
-      : '<span class="tag status-badge-wait">Menunggu koneksi</span>';
-    return `<div class="meja-kasir"><div class="meja-compact-head"><div class="meja-compact-top"><h3>${esc(it.meja)}</h3>${badge}</div><div class="meja-compact-mid"><span class="muted">${esc(it.menu)} x${it.qty}</span><b class="num">${FM(it.total)}</b></div></div></div>`;
+      ? `<span class="tag status-badge-err">${esc(getPesanOfflineKasir('badge_gagal'))}</span>`
+      : `<span class="tag status-badge-wait">${esc(getPesanOfflineKasir('badge_wait'))}</span>`;
+    let retryBtnHtml = (isErr && qTid)
+      ? `<button type="button" class="btn-ghost" style="min-height:32px;padding:4px 10px;font-size:12px"${retryDisabled} onclick="event.stopPropagation();kirimUlangOrderOffline('${escAttr(qTid)}',this)">${esc(getPesanOfflineKasir('retry_btn'))}</button>`
+      : '';
+    let errDetailHtml = (isErr && it.lastError)
+      ? `<div class="muted" style="font-size:11.5px;margin-top:4px">${esc(it.lastError)}</div>`
+      : '';
+    let footerHtml = (retryBtnHtml || errDetailHtml)
+      ? `<div class="meja-compact-bot" style="margin-top:6px;gap:8px;flex-wrap:wrap">${errDetailHtml || '<span></span>'}${retryBtnHtml}</div>`
+      : '';
+    return `<div class="meja-kasir"><div class="meja-compact-head"><div class="meja-compact-top"><h3>${esc(it.meja)}</h3>${badge}</div><div class="meja-compact-mid"><span class="muted">${esc(it.menu)} x${it.qty}</span><b class="num">${FM(it.total)}</b></div>${footerHtml}</div></div>`;
   }).join('');
   let extraStatusHtml = Object.keys(statusMap).filter(rid => statusMap[rid] && (statusMap[rid].status === 'gagal' || statusMap[rid].status === 'konflik') && !serverIds[rid] && !offlineItems.some(x => x.id === rid)).map(rid => {
     let info = statusMap[rid];
     let isKonflik = info.status === 'konflik';
     let badge = isKonflik
-      ? '<span class="tag status-badge-err">Dilewati (server lebih baru)</span>'
-      : '<span class="tag status-badge-err">Gagal</span>';
-    return `<div class="meja-kasir"><div class="meja-compact-head"><div class="meja-compact-top"><h3>${esc(info.meja || '-')}</h3>${badge}</div><div class="meja-compact-mid"><span class="muted">${esc(info.menu || ('Order ' + rid))} x${info.qty || 1}</span></div></div></div>`;
+      ? `<span class="tag status-badge-err">${esc(getPesanOfflineKasir('badge_conflict'))}</span>`
+      : `<span class="tag status-badge-err">${esc(getPesanOfflineKasir('badge_gagal'))}</span>`;
+    let missingHint = isKonflik
+      ? ''
+      : `<div class="muted" style="font-size:11.5px;margin-top:4px">${esc(getPesanOfflineKasir('queue_missing'))}</div>`;
+    return `<div class="meja-kasir"><div class="meja-compact-head"><div class="meja-compact-top"><h3>${esc(info.meja || '-')}</h3>${badge}</div><div class="meja-compact-mid"><span class="muted">${esc(info.menu || ('Order ' + rid))} x${info.qty || 1}</span></div>${missingHint}</div></div>`;
   }).join('');
   let combinedKasir = offlineHtml + extraStatusHtml + serverHtml;
   document.getElementById('listKasir').innerHTML = combinedKasir || ('<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('belum_ada_order_meja','Belum ada order. Menunggu Pelayan.')) + '</span><button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="setModeKasir(\'order\')">+ Buat Pesanan</button></div>');
