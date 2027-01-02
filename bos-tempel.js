@@ -393,6 +393,26 @@
       .filter(function(line){ return line.length > 0; });
   }
 
+  var TABULAR_NORMALIZE_MODES = { menu: 1, bahan: 1, harga_modal: 1, pembelian: 1, opname: 1 };
+
+  // Helper ringan sadar-mode: rapikan karakter sampah WA/AI semua mode,
+  // dan normalkan pemisah ", =", ".=", "=" hanya untuk mode baris-kolom
+  // tanpa menyentuh angka desimal, mata uang, "/", urutan kolom, atau resep/varian/kategori/meja.
+  function _normalisasiBarisTempel(raw, mode){
+    var s = String(raw == null ? '' : raw);
+    s = s.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '');
+    s = s.replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, ' ');
+    s = s.replace(/ {2,}/g, ' ').trim();
+    if(!s || !TABULAR_NORMALIZE_MODES[mode]) return s;
+    s = s.replace(/\s*[–—]\s*/g, ' - ');
+    s = s.replace(/\s*[,.]+\s*=\s*/g, ' - ');
+    s = s.replace(/\s*=\s*/g, ' - ');
+    s = s.replace(/\s*,(?=\s*(?:-|:|\|))/g, '');
+    s = s.replace(/\.(?=(?:-|:|\|))/g, '');
+    s = s.replace(/ {2,}/g, ' ').trim();
+    return s;
+  }
+
   function _splitByDash(line){
     // Normalisasi em-dash / en-dash ke '-' dengan spasi agar rapi
     var norm = String(line || '').replace(/\s*[–—]\s*/g, ' - ');
@@ -510,18 +530,19 @@
     var defaultDapur = dapurs.length ? (dapurs[0].n || dapurs[0].nama || '') : '';
     return lines.map(function(raw, idx){
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', data: null, action: 'create', existing: null };
+      var norm = _normalisasiBarisTempel(raw, 'menu');
       var nama = '';
       var hargaStr = '';
-      if(raw.indexOf('=') >= 0){
-        var eqParts = raw.split('=').map(function(p){ return p.trim(); });
+      if(norm.indexOf('=') >= 0){
+        var eqParts = norm.split('=').map(function(p){ return p.trim(); });
         if(eqParts.length > 2){
           row.error = _t('td_err_format_ambigu', 'Baris ini ada terlalu banyak bagian, tidak jelas mana harga mana jumlah. Gabung jadi Nama - Harga - Satuan saja. Contoh: Beras - 12000 - kg');
           return row;
         }
-        nama = eqParts[0].replace(/[\s,.]+$/, '').trim();
+        nama = eqParts[0].replace(/[\s,]+$/, '').trim();
         hargaStr = String(eqParts[1] || '').trim();
       }else{
-        var parts = _splitFlexible(raw);
+        var parts = _splitFlexible(norm);
         if(parts.length >= 2){
           if(parts.length > 2){
             var midHasNum = parts.slice(1, -1).some(function(p){ return /\d/.test(p); });
@@ -530,12 +551,12 @@
               return row;
             }
           }
-          nama = parts.slice(0, -1).join(' - ').replace(/[\s,.]+$/, '').trim();
+          nama = parts.slice(0, -1).join(' - ').replace(/[\s,]+$/, '').trim();
           hargaStr = String(parts[parts.length - 1] || '').trim();
         }else{
-          var mSep = raw.match(/^(.+?)[,.]\s*((?:(?:rp|idr|rm|myr)\.?\s*)?(?:[+-]\s*)?[0-9][0-9.,]*)$/i);
+          var mSep = norm.match(/^(.+?)[,.]\s*((?:(?:rp|idr|rm|myr)\.?\s*)?(?:[+-]\s*)?[0-9][0-9.,]*)$/i);
           if(mSep){
-            var leftClean = mSep[1].replace(/[\s,.]+$/, '').trim();
+            var leftClean = mSep[1].replace(/[\s,]+$/, '').trim();
             if(/\d/.test(leftClean) && /[,.]\s*[0-9][0-9.,]*$/.test(leftClean)){
               row.error = _t('td_err_format_ambigu', 'Baris ini ada terlalu banyak bagian, tidak jelas mana harga mana jumlah. Gabung jadi Nama - Harga - Satuan saja. Contoh: Beras - 12000 - kg');
               return row;
@@ -606,7 +627,8 @@
     var seen = {};
     return lines.map(function(raw, idx){
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', note: '', data: null };
-      var parts = _splitFlexible(raw);
+      var norm = _normalisasiBarisTempel(raw, 'bahan');
+      var parts = _splitFlexible(norm);
       if(parts.length > 3){
         row.error = _t('td_err_format_ambigu', 'Baris ini ada terlalu banyak bagian, tidak jelas mana harga mana jumlah. Gabung jadi Nama - Harga - Satuan saja. Contoh: Beras - 12000 - kg');
         return row;
@@ -696,7 +718,8 @@
     var seen = {};
     return lines.map(function(raw, idx){
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', data: null };
-      var nama = raw.replace(/^[-•*]\s*/, '').trim().slice(0, 60);
+      var norm = _normalisasiBarisTempel(raw, 'kategori');
+      var nama = norm.replace(/^[-•*]\s*/, '').trim().slice(0, 60);
       if(!nama){
         row.error = _t('td_err_nama_kosong', 'Nama wajib diisi');
         return row;
@@ -723,7 +746,8 @@
     var seen = {};
     return lines.map(function(raw, idx){
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', note: '', data: null };
-      var parts = _splitFlexible(raw);
+      var norm = _normalisasiBarisTempel(raw, 'harga_modal');
+      var parts = _splitFlexible(norm);
       var nama = '';
       var hargaRaw = '';
       var satuanRaw = '';
@@ -812,7 +836,8 @@
     var seen = {};
     return lines.map(function(raw, idx){
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', data: null };
-      var nama = raw.replace(/^[-•*]\s*/, '').trim().slice(0, 60);
+      var norm = _normalisasiBarisTempel(raw, 'meja');
+      var nama = norm.replace(/^[-•*]\s*/, '').trim().slice(0, 60);
       if(!nama){
         row.error = _t('td_err_nama_kosong', 'Nama wajib diisi');
         return row;
@@ -843,16 +868,17 @@
     var seenMenu = {};
     return lines.map(function(raw, idx){
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', data: null };
-      var sepIdx = raw.indexOf(':');
+      var norm = _normalisasiBarisTempel(raw, 'varian');
+      var sepIdx = norm.indexOf(':');
       if(sepIdx < 0){
-        sepIdx = raw.search(/[–—]/);
+        sepIdx = norm.search(/[–—]/);
       }
       if(sepIdx < 0){
         row.error = _t('td_err_format_varian', 'Format salah. Gunakan: Nama Menu: Varian +Harga, ...');
         return row;
       }
-      var menuNama = raw.slice(0, sepIdx).trim();
-      var rhs = raw.slice(sepIdx + 1).trim();
+      var menuNama = norm.slice(0, sepIdx).trim();
+      var rhs = norm.slice(sepIdx + 1).trim();
       if(!menuNama){
         row.error = _t('td_err_nama_kosong', 'Nama wajib diisi');
         return row;
@@ -1023,16 +1049,17 @@
     var seenMenu = {};
     return lines.map(function(raw, idx){
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', note: '', data: null, needConvert: false, convertChecked: _state.autoTukarResep };
-      var sepIdx = raw.indexOf(':');
+      var norm = _normalisasiBarisTempel(raw, 'resep');
+      var sepIdx = norm.indexOf(':');
       if(sepIdx < 0){
-        sepIdx = raw.search(/[–—]/);
+        sepIdx = norm.search(/[–—]/);
       }
       if(sepIdx < 0){
         row.error = _t('td_err_format_resep', 'Format salah. Gunakan: Nama Menu: Bahan Jumlah Satuan, ...');
         return row;
       }
-      var menuNama = raw.slice(0, sepIdx).trim();
-      var rhs = raw.slice(sepIdx + 1).trim();
+      var menuNama = norm.slice(0, sepIdx).trim();
+      var rhs = norm.slice(sepIdx + 1).trim();
       if(!menuNama || !rhs){
         row.error = _t('td_err_format_resep', 'Format salah. Gunakan: Nama Menu: Bahan Jumlah Satuan, ...');
         return row;
@@ -1150,7 +1177,8 @@
     bahanList.forEach(function(b){ byName[_normName(b.nama)] = b; });
     return lines.map(function(raw, idx){
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', note: '', data: null };
-      var parts = _splitFlexible(raw);
+      var norm = _normalisasiBarisTempel(raw, 'pembelian');
+      var parts = _splitFlexible(norm);
       var nama = '';
       var qtyPart = '';
       var totalPart = '';
@@ -1285,7 +1313,8 @@
     (kand.menus || []).forEach(function(m){ menuByName[_normName(m.nama)] = m; });
     return lines.map(function(raw, idx){
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', note: '', data: null };
-      var parts = _splitFlexible(raw);
+      var norm = _normalisasiBarisTempel(raw, 'opname');
+      var parts = _splitFlexible(norm);
       if(parts.length > 2){
         row.error = _t('td_err_format_ambigu', 'Baris ini ada terlalu banyak bagian, tidak jelas mana harga mana jumlah. Gabung jadi Nama - Harga - Satuan saja. Contoh: Beras - 12000 - kg');
         return row;
@@ -1598,7 +1627,7 @@
         ? '<span class="text-danger">' + _esc(_t('td_err_menu_bukan_resep', 'Menu belum pakai resep. Centang ubah ke resep dulu.')) + '</span>'
         : _formatHasilRow(_state.jenis, r);
       if(isErr && _state.jenis === 'harga_modal' && r.error === _t('td_err_bahan_tidak_ada', 'Bahan tidak ditemukan di daftar bahan')){
-        var mNamaH = String((_splitByDash(r.raw)[0] || '')).trim();
+        var mNamaH = String((_splitFlexible(_normalisasiBarisTempel(r.raw, 'harga_modal'))[0] || '')).trim();
         if(mNamaH){
           hasil += '<br><small class="muted">' + _esc(_t('td_harga_bahan_belum_ada_tpl', 'Bahan {nama} belum ada. Buat Bahan dulu?', { nama: mNamaH })) + '</small>';
         }
@@ -1871,7 +1900,7 @@
     var missingNames = [];
     var seenNames = {};
     var addName = function(rawLine){
-      var nm = String((_splitByDash(rawLine)[0] || '')).trim().slice(0, 120);
+      var nm = String((_splitFlexible(_normalisasiBarisTempel(rawLine, 'harga_modal'))[0] || '')).trim().slice(0, 120);
       var key = _normName(nm);
       if(!nm || !key || seenNames[key]) return;
       seenNames[key] = true;
@@ -1890,7 +1919,7 @@
     var existingLines = _splitLines(curDraft);
     var existingKeys = {};
     existingLines.forEach(function(line){
-      var k = _normName((_splitByDash(line)[0] || '').trim());
+      var k = _normName((_splitFlexible(_normalisasiBarisTempel(line, 'bahan'))[0] || '').trim());
       if(k) existingKeys[k] = true;
     });
     var toAdd = missingNames
