@@ -510,20 +510,48 @@
     var defaultDapur = dapurs.length ? (dapurs[0].n || dapurs[0].nama || '') : '';
     return lines.map(function(raw, idx){
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', data: null, action: 'create', existing: null };
-      var parts = _splitFlexible(raw);
-      if(parts.length < 2){
-        row.error = _t('td_err_no_price', 'Baris ini tidak ada harga');
-        return row;
-      }
-      if(parts.length > 2){
-        var midHasNum = parts.slice(1, -1).some(function(p){ return /\d/.test(p); });
-        if(midHasNum){
+      var nama = '';
+      var hargaStr = '';
+      if(raw.indexOf('=') >= 0){
+        var eqParts = raw.split('=').map(function(p){ return p.trim(); });
+        if(eqParts.length > 2){
           row.error = _t('td_err_format_ambigu', 'Baris ini ada terlalu banyak bagian, tidak jelas mana harga mana jumlah. Gabung jadi Nama - Harga - Satuan saja. Contoh: Beras - 12000 - kg');
           return row;
         }
+        nama = eqParts[0].replace(/[\s,.]+$/, '').trim();
+        hargaStr = String(eqParts[1] || '').trim();
+      }else{
+        var parts = _splitFlexible(raw);
+        if(parts.length >= 2){
+          if(parts.length > 2){
+            var midHasNum = parts.slice(1, -1).some(function(p){ return /\d/.test(p); });
+            if(midHasNum){
+              row.error = _t('td_err_format_ambigu', 'Baris ini ada terlalu banyak bagian, tidak jelas mana harga mana jumlah. Gabung jadi Nama - Harga - Satuan saja. Contoh: Beras - 12000 - kg');
+              return row;
+            }
+          }
+          nama = parts.slice(0, -1).join(' - ').replace(/[\s,.]+$/, '').trim();
+          hargaStr = String(parts[parts.length - 1] || '').trim();
+        }else{
+          var mSep = raw.match(/^(.+?)[,.]\s*((?:(?:rp|idr|rm|myr)\.?\s*)?(?:[+-]\s*)?[0-9][0-9.,]*)$/i);
+          if(mSep){
+            var leftClean = mSep[1].replace(/[\s,.]+$/, '').trim();
+            if(/\d/.test(leftClean) && /[,.]\s*[0-9][0-9.,]*$/.test(leftClean)){
+              row.error = _t('td_err_format_ambigu', 'Baris ini ada terlalu banyak bagian, tidak jelas mana harga mana jumlah. Gabung jadi Nama - Harga - Satuan saja. Contoh: Beras - 12000 - kg');
+              return row;
+            }
+            nama = leftClean;
+            hargaStr = mSep[2].trim();
+          }else{
+            if(/\d/.test(raw)){
+              row.error = _t('td_err_pemisah_harga_modal', 'Format pemisah salah. Gunakan - atau — atau : atau |. Contoh: Beras - 12000 - kg');
+            }else{
+              row.error = _t('td_err_no_price', 'Baris ini tidak ada harga');
+            }
+            return row;
+          }
+        }
       }
-      var nama = parts.slice(0, -1).join(' - ').trim();
-      var hargaStr = String(parts[parts.length - 1] || '').trim();
       if(!nama){
         row.error = _t('td_err_nama_kosong', 'Nama wajib diisi');
         return row;
