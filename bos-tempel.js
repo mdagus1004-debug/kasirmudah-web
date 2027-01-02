@@ -6,13 +6,13 @@
 
   var CONTOH_MAP = {
     menu: 'Nasi Goreng - 15000\nMie Goreng - 13000\nEs Teh Manis - 5000',
-    bahan: 'Beras - 5 - kg\nAyam - 2 - kg\nMinyak Goreng - 1 - liter\nGaram - - kg',
+    bahan: 'Beras - 5 - kg\nAyam - 2 - kg\nMinyak Goreng - 1 - liter\nGaram - 0.5 - kg',
     resep: 'Nasi Goreng: Beras 200 gram, Telur 1 pcs, Minyak Goreng 20 ml',
     harga_modal: 'Beras - 12000 - kg\nAyam - 35000 - kg',
-    kategori: 'Makanan\nMinuman\nCamilan',
+    kategori: 'Paket Hemat\nKopi & Teh\nGorengan',
     meja: 'Meja 1\nMeja 2\nVIP 1',
     varian: 'Nasi Goreng Ayam: Tambah Telur +3000, Tambah Ayam +5000',
-    pembelian: 'Beras - 10 kg - 120000\nTelur - 2 kg - 56000',
+    pembelian: 'Beras - 10 kg - 120000\nAyam - 2 kg - 70000',
     opname: 'Beras - 3.5 kg\nTelur - 40 pcs\nAyam - 2 kg',
   };
 
@@ -132,9 +132,9 @@
         : 'Nasi Goreng - 15\nMie Goreng - 13\nEs Teh Manis - 5';
     }
     if(j === 'bahan'){
-      if(lang === 'en') return 'Rice - 5 - kg\nChicken - 2 - kg\nCooking Oil - 1 - liter\nSalt - - kg';
-      if(lang === 'ms') return 'Beras - 5 - kg\nAyam - 2 - kg\nMinyak Masak - 1 - liter\nGaram - - kg';
-      return 'Beras - 5 - kg\nAyam - 2 - kg\nMinyak Goreng - 1 - liter\nGaram - - kg';
+      if(lang === 'en') return 'Rice - 5 - kg\nChicken - 2 - kg\nCooking Oil - 1 - liter\nSalt - 0.5 - kg';
+      if(lang === 'ms') return 'Beras - 5 - kg\nAyam - 2 - kg\nMinyak Masak - 1 - liter\nGaram - 0.5 - kg';
+      return 'Beras - 5 - kg\nAyam - 2 - kg\nMinyak Goreng - 1 - liter\nGaram - 0.5 - kg';
     }
     if(j === 'resep'){
       if(lang === 'en') return 'Fried Rice: Rice 200 gram, Egg 1 pcs, Cooking Oil 20 ml';
@@ -148,9 +148,9 @@
       return isRp ? 'Beras - 12000 - kg\nAyam - 35000 - kg' : 'Beras - 12 - kg\nAyam - 35 - kg';
     }
     if(j === 'kategori'){
-      if(lang === 'en') return 'Food\nDrinks\nSnacks';
-      if(lang === 'ms') return 'Makanan\nMinuman\nSnek';
-      return 'Makanan\nMinuman\nCamilan';
+      if(lang === 'en') return 'Value Sets\nCoffee & Tea\nFried Snacks';
+      if(lang === 'ms') return 'Set Jimat\nKopi & Teh\nGorengan';
+      return 'Paket Hemat\nKopi & Teh\nGorengan';
     }
     if(j === 'meja'){
       if(lang === 'en') return 'Table 1\nTable 2\nVIP 1';
@@ -168,9 +168,9 @@
     }
     if(j === 'pembelian'){
       if(lang === 'en'){
-        return isRp ? 'Rice - 10 kg - 120000\nEgg - 2 kg - 56000' : 'Rice - 10 kg - 120\nEgg - 2 kg - 56';
+        return isRp ? 'Rice - 10 kg - 120000\nChicken - 2 kg - 70000' : 'Rice - 10 kg - 120\nChicken - 2 kg - 70';
       }
-      return isRp ? 'Beras - 10 kg - 120000\nTelur - 2 kg - 56000' : 'Beras - 10 kg - 120\nTelur - 2 kg - 56';
+      return isRp ? 'Beras - 10 kg - 120000\nAyam - 2 kg - 70000' : 'Beras - 10 kg - 120\nAyam - 2 kg - 70';
     }
     if(j === 'opname'){
       if(lang === 'en') return 'Rice - 3.5 kg\nEgg - 40 pcs\nChicken - 2 kg';
@@ -1950,7 +1950,7 @@
 
   function _renderMetaNota(){
     var lbl = document.getElementById('pmbTempelHint');
-    if(lbl) lbl.textContent = _t('td_hint_pembelian', 'Tempel barang belanja di bawah. 1 baris = 1 barang.\nDaftar ini mengisi baris nota. Periksa dulu sebelum simpan.');
+    if(lbl) lbl.textContent = _t('td_hint_pembelian', 'Tempel barang belanja di bawah. 1 baris = 1 barang.\nFormat: Nama Bahan - Jumlah Satuan - Total Harga. Periksa dulu sebelum simpan.');
     var ta = document.getElementById('pmbTempelInput');
     if(ta) ta.placeholder = _getContohByJenis('pembelian');
     var btnPr = document.getElementById('btnPmbTempelPratinjau');
@@ -2053,7 +2053,7 @@
 
   function _renderMetaOpname(){
     var lbl = document.getElementById('opnameTempelHint');
-    if(lbl) lbl.textContent = _t('td_hint_opname', 'Tempel hitungan sisa barang di bawah. 1 baris = 1 barang.\nDaftar ini mengisi kolom hitungan. Periksa dulu sebelum simpan.');
+    if(lbl) lbl.textContent = _t('td_hint_opname', 'Tempel hitungan sisa barang di bawah. 1 baris = 1 barang.\nFormat: Nama Barang - Jumlah Satuan. Periksa dulu sebelum simpan.');
     var ta = document.getElementById('opnameTempelInput');
     if(ta) ta.placeholder = _getContohByJenis('opname');
     var btnPr = document.getElementById('btnOpnameTempelPratinjau');
