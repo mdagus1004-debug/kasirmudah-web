@@ -1290,8 +1290,29 @@
       return '<b>' + _esc(d.menu_nama) + '</b>: ' + vParts;
     }
     if(jenis === 'resep'){
-      var rStr = (d.rincian || []).map(function(it){ return it.bahan_nama + ' ' + it.qty + ' ' + _satuanLabel(it.satuan); }).join(', ');
-      return '<b>' + _esc(d.menu_nama) + '</b>: ' + _esc(rStr);
+      var rList = d.rincian || [];
+      var rStr = rList.map(function(it){ return it.bahan_nama + ' ' + it.qty + ' ' + _satuanLabel(it.satuan); }).join(', ');
+      var convItems = rList.filter(function(it){
+        return it.satuan && it.satuan_db && it.satuan !== it.satuan_db;
+      });
+      var convNotes = [];
+      convItems.forEach(function(it){
+        var hasil = _konversiQty(it.qty, it.satuan, it.satuan_db);
+        if(hasil !== null && Number.isFinite(hasil)){
+          var hasilFmt = (typeof formatAngkaStok === 'function')
+            ? formatAngkaStok(hasil)
+            : String(Object.is(_roundQty(hasil), -0) ? 0 : _roundQty(hasil));
+          var txt = _t('td_resep_dikonversi', 'otomatis dihitung = {hasil} {satuanBahan}', {
+            hasil: hasilFmt,
+            satuanBahan: _satuanLabel(it.satuan_db),
+          });
+          convNotes.push(convItems.length > 1 ? (it.bahan_nama + ': ' + txt) : txt);
+        }
+      });
+      var noteHtml = convNotes.length
+        ? '<br><small class="muted">' + convNotes.map(function(n){ return _esc(n); }).join('<br>') + '</small>'
+        : '';
+      return '<b>' + _esc(d.menu_nama) + '</b>: ' + _esc(rStr) + noteHtml;
     }
     return '';
   }
