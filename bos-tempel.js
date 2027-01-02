@@ -37,7 +37,8 @@
   };
 
   function _t(key, fallback, vars){
-    var txt = (typeof TT === 'function') ? TT(key, fallback) : (fallback || key);
+    var txt = (typeof TT === 'function') ? TT(key, fallback) : (fallback !== undefined ? fallback : key);
+    if(fallback === '' && txt === key) return '';
     if(vars && typeof vars === 'object'){
       Object.keys(vars).forEach(function(k){
         txt = txt.replace(new RegExp('\\{' + k + '\\}', 'g'), String(vars[k]));
@@ -860,8 +861,13 @@
       }
       if(badSeg){
         var curInfoV = _getShopCurrencyInfo();
-        var exV = _normCurrencyGroup(curInfoV.simbol) === 'RP' ? 'Tambah Telur +3000' : 'Tambah Telur +3';
-        row.error = _t('td_err_varian_format', 'Format varian salah (contoh: ' + exV + ')') + ': ' + badSeg;
+        var isRpV = _normCurrencyGroup(curInfoV.simbol) === 'RP';
+        var langV = '';
+        try{ langV = typeof window.getBahasa === 'function' ? window.getBahasa() : 'id'; }catch(_){ langV = 'id'; }
+        var exV = langV === 'en'
+          ? (isRpV ? 'Add Egg +3000' : 'Add Egg +3')
+          : (isRpV ? 'Tambah Telur +3000' : 'Tambah Telur +3');
+        row.error = _t('td_err_varian_format', 'Format varian salah (contoh: {ex})', { ex: exV }) + ': ' + badSeg;
         return row;
       }
       seenMenu[menu.id] = true;
@@ -904,13 +910,13 @@
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', note: '', data: null, needConvert: false, convertChecked: _state.autoTukarResep };
       var colonIdx = raw.indexOf(':');
       if(colonIdx < 0){
-        row.error = _t('td_err_format_resep', 'Format salah. Gunakan: Nama Menu: Bahan Qty Satuan, ...');
+        row.error = _t('td_err_format_resep', 'Format salah. Gunakan: Nama Menu: Bahan Jumlah Satuan, ...');
         return row;
       }
       var menuNama = raw.slice(0, colonIdx).trim();
       var rhs = raw.slice(colonIdx + 1).trim();
       if(!menuNama || !rhs){
-        row.error = _t('td_err_format_resep', 'Format salah. Gunakan: Nama Menu: Bahan Qty Satuan, ...');
+        row.error = _t('td_err_format_resep', 'Format salah. Gunakan: Nama Menu: Bahan Jumlah Satuan, ...');
         return row;
       }
       var menu = menuByName[_normName(menuNama)];
@@ -924,7 +930,7 @@
       }
       var segs = rhs.split(',').map(function(s){ return s.trim(); }).filter(Boolean);
       if(!segs.length){
-        row.error = _t('td_err_format_resep', 'Format salah. Gunakan: Nama Menu: Bahan Qty Satuan, ...');
+        row.error = _t('td_err_format_resep', 'Format salah. Gunakan: Nama Menu: Bahan Jumlah Satuan, ...');
         return row;
       }
       var rincian = [];
@@ -935,14 +941,14 @@
         var seg = segs[i];
         var m = seg.match(/^(.+?)\s+([0-9]+(?:[.,][0-9]+)?)\s+([a-zA-Z]+)$/);
         if(!m){
-          row.error = _t('td_err_format_resep', 'Format salah. Gunakan: Nama Menu: Bahan Qty Satuan, ...') + ' (' + seg + ')';
+          row.error = _t('td_err_format_resep', 'Format salah. Gunakan: Nama Menu: Bahan Jumlah Satuan, ...') + ' (' + seg + ')';
           return row;
         }
         var bNama = m[1].trim();
         var qty = _parseAngkaQty(m[2]);
         var satRaw = m[3].trim();
         if(!Number.isFinite(qty) || qty <= 0){
-          row.error = _t('td_err_qty_invalid', 'Jumlah (qty) harus lebih dari 0') + ': ' + bNama;
+          row.error = _t('td_err_qty_invalid', 'Jumlah harus lebih dari 0') + ': ' + bNama;
           return row;
         }
         if(!_isSatuanKnown(satRaw)){
@@ -1007,7 +1013,7 @@
       var row = { no: idx + 1, raw: raw, ok: false, status: 'error', error: '', note: '', data: null };
       var parts = _splitByDash(raw);
       if(parts.length !== 3){
-        row.error = _t('td_err_format_pembelian', 'Format salah. Gunakan: Nama Bahan - Qty Satuan - Total Harga');
+        row.error = _t('td_err_format_pembelian', 'Format salah. Gunakan: Nama Bahan - Jumlah Satuan - Total Harga');
         return row;
       }
       var nama = parts[0];
@@ -1019,13 +1025,13 @@
       }
       var qm = qtyPart.match(/^([0-9]+(?:[.,][0-9]+)?)\s*([a-zA-Z]+)?$/);
       if(!qm){
-        row.error = _t('td_err_qty_invalid', 'Jumlah (qty) harus lebih dari 0');
+        row.error = _t('td_err_qty_invalid', 'Jumlah harus lebih dari 0');
         return row;
       }
       var qty = _parseAngkaQty(qm[1]);
       var satRaw = (qm[2] || '').trim();
       if(!Number.isFinite(qty) || qty <= 0){
-        row.error = _t('td_err_qty_invalid', 'Jumlah (qty) harus lebih dari 0');
+        row.error = _t('td_err_qty_invalid', 'Jumlah harus lebih dari 0');
         return row;
       }
       var tp = parseHargaTempel(totalPart, { allowZero: false });
@@ -1107,7 +1113,7 @@
       var normLine = raw.replace(/\s*[–—]\s*/g, ' - ');
       var dashIdx = normLine.lastIndexOf('-');
       if(dashIdx < 0){
-        row.error = _t('td_err_format_opname', 'Format salah. Gunakan: Nama Bahan/Menu - Qty Satuan');
+        row.error = _t('td_err_format_opname', 'Format salah. Gunakan: Nama Bahan/Menu - Jumlah Satuan');
         return row;
       }
       var nama = normLine.slice(0, dashIdx).trim();
@@ -1118,7 +1124,7 @@
       }
       var qm = rhs.match(/^([0-9]+(?:[.,][0-9]+)?)\s*([a-zA-Z]+)?$/);
       if(!qm){
-        row.error = _t('td_err_format_opname', 'Format salah. Gunakan: Nama Bahan/Menu - Qty Satuan');
+        row.error = _t('td_err_format_opname', 'Format salah. Gunakan: Nama Bahan/Menu - Jumlah Satuan');
         return row;
       }
       var qty = _parseAngkaQty(qm[1]);
@@ -1188,21 +1194,19 @@
       });
     }
     var hintEl = document.getElementById('tdFormatHint');
-    if(hintEl) hintEl.textContent = _t('td_hint_' + _state.jenis, '');
+    if(hintEl){
+      var hintKey = 'td_hint_' + _state.jenis;
+      var hintTxt = _t(hintKey, '');
+      hintEl.textContent = (hintTxt && hintTxt !== hintKey) ? hintTxt : '';
+    }
     var exEl = document.getElementById('tdContohText');
     if(exEl) exEl.textContent = _getContohByJenis(_state.jenis);
     var titleEl = document.getElementById('tdModalTitle');
     if(titleEl) titleEl.textContent = _t('td_modal_judul', 'Tempel Daftar');
-    var subEl = document.getElementById('tdModalSub');
-    if(subEl){
-      var subTxt = _t('td_modal_sub', '');
-      subEl.textContent = subTxt;
-      subEl.hidden = !String(subTxt || '').trim();
-    }
     var lblContoh = document.getElementById('tdLblContoh');
     if(lblContoh) lblContoh.textContent = _t('td_lbl_contoh', 'Contoh Format');
     var promptHelp = document.getElementById('tdPromptHelp');
-    if(promptHelp) promptHelp.textContent = _t('td_lbl_prompt_help', 'Kalau daftar masih berantakan, tekan Salin Contoh, isi daftar kamu di contoh itu, lalu tempel ke sini.');
+    if(promptHelp) promptHelp.textContent = _t('td_lbl_prompt_help', 'Daftar masih berantakan? Tekan Salin Contoh, isi contohnya, lalu tempel ke sini.');
     var lblInput = document.getElementById('tdLblInput');
     if(lblInput) lblInput.textContent = _t('td_lbl_input', 'Kotak Daftar');
     var ta = document.getElementById('tdInputArea');
@@ -1530,10 +1534,6 @@
     if(_state.drafts) _state.drafts[_state.jenis] = ex;
     updateLineCountTempelDaftar();
     pratinjauTempelDaftar();
-  }
-
-  function salinPromptMetaAi(jenisOverride){
-    return salinContohTempelDaftar(jenisOverride);
   }
 
   function bersihkanTempelDaftar(){
@@ -1957,7 +1957,7 @@
     if(btnPr) btnPr.textContent = _t('td_btn_pratinjau', 'Pratinjau');
     var btnAp = document.getElementById('btnPmbTempelTerapkan');
     if(btnAp) btnAp.textContent = _t('td_btn_terapkan_nota', 'Isi Baris Nota');
-    var btnPm = document.getElementById('btnPmbTempelPrompt');
+    var btnPm = document.getElementById('btnPmbTempelSalinContoh');
     if(btnPm) btnPm.textContent = _t('td_btn_salin_contoh', 'Salin Contoh');
     var lblNew = document.getElementById('lblPmbTempelAllowNew');
     if(lblNew) lblNew.textContent = _t('td_btn_buat_bahan_baru_nota', 'Izinkan tambah bahan baru sekalian');
@@ -2031,7 +2031,7 @@
       window.terapkanItemTempelPembelian(items);
     }
     if(errEl){
-      errEl.textContent = _t('td_terapkan_nota_ok', 'Berhasil mengisi {n} baris item. Periksa pemasok, tanggal, cara bayar, dan akun sebelum Simpan Nota.', { n: items.length });
+      errEl.textContent = _t('td_terapkan_nota_ok', 'Berhasil mengisi {n} baris barang. Periksa pemasok, tanggal, cara bayar, dan akun sebelum Simpan Nota.', { n: items.length });
       errEl.className = 'muted text-success';
     }
     var ta = document.getElementById('pmbTempelInput');
@@ -2060,7 +2060,7 @@
     if(btnPr) btnPr.textContent = _t('td_btn_pratinjau', 'Pratinjau');
     var btnAp = document.getElementById('btnOpnameTempelTerapkan');
     if(btnAp) btnAp.textContent = _t('td_btn_terapkan_opname', 'Isi Hitungan');
-    var btnPm = document.getElementById('btnOpnameTempelPrompt');
+    var btnPm = document.getElementById('btnOpnameTempelSalinContoh');
     if(btnPm) btnPm.textContent = _t('td_btn_salin_contoh', 'Salin Contoh');
     updateLineCountOpname();
   }
@@ -2161,7 +2161,6 @@
     window.pilihJenisTempelDaftar = pilihJenisTempelDaftar;
     window.salinContohTempelDaftar = salinContohTempelDaftar;
     window.pakaiContohTempelDaftar = pakaiContohTempelDaftar;
-    window.salinPromptMetaAi = salinPromptMetaAi;
     window.bersihkanTempelDaftar = bersihkanTempelDaftar;
     window.pratinjauTempelDaftar = pratinjauTempelDaftar;
     window.simpanSemuaTempelDaftar = simpanSemuaTempelDaftar;

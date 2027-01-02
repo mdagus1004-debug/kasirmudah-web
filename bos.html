@@ -724,7 +724,7 @@
         <div class="card" id="rakitMejaCard">
           <h2><span>4. <span data-i18n="meja">Meja</span></span> <span class="tag" id="countMeja"></span></h2>
           <p class="muted" id="infoJatahMeja"></p>
-          <div class="row"><input id="inMeja" data-i18n-ph="nama_meja" placeholder="Nama Meja"><button class="btn-primary" onclick="tambah('mejas')" id="btnTambahMeja" data-i18n="tambah">Tambah</button><button type="button" class="btn-ghost" onclick="bukaModalTempelDaftar('meja')" id="btnTempelMeja" data-i18n="td_btn_tempel_banyak" style="white-space:nowrap">Tempel Banyak</button></div>
+          <div class="row"><input id="inMeja" data-i18n-ph="nama_meja" placeholder="Nama Meja"><button class="btn-primary" onclick="tambah('mejas')" id="btnTambahMeja" data-i18n="tambah">Tambah</button><button type="button" class="btn-ghost" onclick="bukaModalTempelDaftar('meja')" id="btnTempelMeja" data-i18n="td_btn_tempel_wa" style="white-space:nowrap">Tempel Daftar</button></div>
           <button class="btn-lock" onclick="beliTambah('meja')" data-i18n="beli_tambah_meja">🔒 Tambah Kuota Meja (+15)</button>
           <div id="listMeja" style="margin-top:8px"></div>
         </div>
@@ -2231,7 +2231,7 @@ Daftar ini mengisi kolom hitungan. Periksa dulu sebelum simpan.</p>
         <textarea id="opnameTempelInput" rows="5" style="width:100%;font-family:inherit;font-size:12.5px;max-height:28vh;overflow-y:auto;resize:vertical" placeholder="Beras - 3.5 kg&#10;Telur - 40 pcs" oninput="updateLineCountOpname()"></textarea>
         <small id="opnameTempelLineCount" class="muted" style="display:block;margin-top:4px;font-size:11.5px">0 baris terbaca</small>
         <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">
-          <button type="button" class="btn-ghost bos-btn-30" id="btnOpnameTempelPrompt" onclick="salinContohTempelDaftar('opname')" style="padding:4px 10px;font-size:12px" data-i18n="td_btn_salin_contoh">Salin Contoh</button>
+          <button type="button" class="btn-ghost bos-btn-30" id="btnOpnameTempelSalinContoh" onclick="salinContohTempelDaftar('opname')" style="padding:4px 10px;font-size:12px" data-i18n="td_btn_salin_contoh">Salin Contoh</button>
           <button type="button" class="btn-ghost bos-btn-30" id="btnOpnameTempelPratinjau" onclick="pratinjauTempelOpname()" style="padding:4px 10px;font-size:12px" data-i18n="td_btn_pratinjau">Pratinjau</button>
           <button type="button" class="btn-primary bos-btn-30" id="btnOpnameTempelTerapkan" onclick="terapkanTempelOpname()" disabled style="padding:4px 10px;font-size:12px" data-i18n="td_btn_terapkan_opname">Isi Hitungan</button>
         </div>
@@ -2379,14 +2379,14 @@ Daftar ini mengisi kolom hitungan. Periksa dulu sebelum simpan.</p>
     <div id="pmbTempelPanel" class="hidden" style="border:1px dashed var(--line-soft);border-radius:10px;padding:10px;margin:6px 0;background:var(--surface-subtle,#f8fafc)">
       <p id="pmbTempelHint" class="muted" style="margin:0 0 6px;font-size:12px;white-space:pre-line" data-i18n="td_hint_pembelian">Tempel barang belanja di bawah. 1 baris = 1 barang.
 Daftar ini mengisi baris nota. Periksa dulu sebelum simpan.</p>
-      <textarea id="pmbTempelInput" rows="5" style="width:100%;font-family:inherit;font-size:12.5px;max-height:28vh;overflow-y:auto;resize:vertical" placeholder="Beras - 10 kg - 120000&#10;Telur - 2 kg - 56000" oninput="updateLineCountNota()"></textarea>
+      <textarea id="pmbTempelInput" rows="5" style="width:100%;font-family:inherit;font-size:12.5px;max-height:28vh;overflow-y:auto;resize:vertical" placeholder="" oninput="updateLineCountNota()"></textarea>
       <small id="pmbTempelLineCount" class="muted" style="display:block;margin-top:4px;font-size:11.5px">0 baris terbaca</small>
       <label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;cursor:pointer">
         <input type="checkbox" id="chkPmbTempelAllowNew" style="width:auto;min-height:auto" onchange="onToggleAllowNewNota(this.checked)">
         <span id="lblPmbTempelAllowNew" data-i18n="td_btn_buat_bahan_baru_nota">Izinkan tambah bahan baru sekalian</span>
       </label>
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">
-        <button type="button" class="btn-ghost bos-btn-30" id="btnPmbTempelPrompt" onclick="salinContohTempelDaftar('pembelian')" style="padding:4px 10px;font-size:12px" data-i18n="td_btn_salin_contoh">Salin Contoh</button>
+        <button type="button" class="btn-ghost bos-btn-30" id="btnPmbTempelSalinContoh" onclick="salinContohTempelDaftar('pembelian')" style="padding:4px 10px;font-size:12px" data-i18n="td_btn_salin_contoh">Salin Contoh</button>
         <button type="button" class="btn-ghost bos-btn-30" id="btnPmbTempelPratinjau" onclick="pratinjauTempelNota()" style="padding:4px 10px;font-size:12px" data-i18n="td_btn_pratinjau">Pratinjau</button>
         <button type="button" class="btn-primary bos-btn-30" id="btnPmbTempelTerapkan" onclick="terapkanTempelNota()" disabled style="padding:4px 10px;font-size:12px" data-i18n="td_btn_terapkan_nota">Isi Baris Nota</button>
       </div>
@@ -3534,7 +3534,6 @@ window.kmMuatSetelahBahasa(['bos.js?v=14.6', 'bos-tempel.js?v=1.0', 'panduan-per
       <h2 id="tdModalTitle" style="margin:0;font-size:18px" data-i18n="td_modal_judul">Tempel Daftar</h2>
       <button type="button" class="btn-ghost bos-btn-32" id="tdBtnTutup" style="padding:4px 10px" onclick="tutupModalTempelDaftar()" data-i18n="td_btn_tutup">Tutup</button>
     </div>
-    <p id="tdModalSub" class="muted" style="margin:0 0 10px;font-size:12.5px" data-i18n="td_modal_sub" hidden></p>
     <div id="tdActiveShopBanner" style="margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#fef3c7;border:1.5px solid #f59e0b;color:#78350f;font-size:14px;font-weight:800;letter-spacing:0.1px">Sedang mengisi: -</div>
     <div id="tdTabsWrap" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
     <div style="border:1px solid var(--line-soft);border-radius:10px;padding:10px;background:var(--surface-subtle,#f8fafc);margin-bottom:10px">
@@ -3547,7 +3546,7 @@ window.kmMuatSetelahBahasa(['bos.js?v=14.6', 'bos-tempel.js?v=1.0', 'panduan-per
         </div>
       </div>
       <pre id="tdContohText" style="margin:0;padding:8px;border-radius:8px;background:#fff;border:1px solid var(--line-soft);font-size:12px;line-height:1.45;white-space:pre-wrap;font-family:inherit"></pre>
-      <p id="tdPromptHelp" class="muted" style="margin:6px 0 0;font-size:11.5px;line-height:1.4" data-i18n="td_lbl_prompt_help">Kalau daftar masih berantakan, tekan Salin Contoh, isi daftar kamu di contoh itu, lalu tempel ke sini.</p>
+      <p id="tdPromptHelp" class="muted" style="margin:6px 0 0;font-size:11.5px;line-height:1.4" data-i18n="td_lbl_prompt_help">Daftar masih berantakan? Tekan Salin Contoh, isi contohnya, lalu tempel ke sini.</p>
     </div>
     <label for="tdInputArea" id="tdLblInput" data-i18n="td_lbl_input">Kotak Daftar</label>
     <textarea id="tdInputArea" rows="8" style="width:100%;margin-top:4px;font-family:inherit;font-size:13px;min-height:180px;max-height:32vh;overflow-y:auto;resize:vertical" data-i18n-ph="td_ph_input" placeholder="Tempel atau ketik daftar kamu di sini..." oninput="updateLineCountTempelDaftar()"></textarea>
